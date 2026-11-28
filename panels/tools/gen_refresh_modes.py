@@ -91,6 +91,7 @@ HOLD_MASK = {
     ("s73_spectra6", "partialcool"): 1 << 4,  # code 4 = hold (R-0234)
     ("ee02_709_spectra6", "changedonly"): (1 << 4) | (1 << 7),  # 4/7 hardwired holds (R-0032)
     ("ee02_709_spectra6", "partial4ink"): (1 << 4) | (1 << 7),  # codes 4/7 hold (R-0240)
+    ("ee02_709_spectra6", "fast_bw"): (1 << 4) | (1 << 7),  # codes 4/7 hold
 }
 
 
@@ -482,9 +483,13 @@ def build_ee02() -> dict:
         (6, "colour20", s709_custom("0F 00 1A 24 30 38", 0x08), [0, 2], -40, 25, 1,
          "20 colours in 2 passes, G13 -> PS_best_A on set 4, about 27 s; 29 distinct at dE00 5 (19 at "
          "8) vs 6 stock, camera-provisional; 0xB0 = 20-entry maximin palette in 3-bit codes (R-0244)"),
+        (7, "fast_bw", s709_custom("0F 00 1A 22 24 26", 0x04), 4, 0, 0, 1,
+         "K/W-only partial, about 4.2 s of waveform: G7_N8_mixB's main and final rows for K (final "
+         "doubled) and W, every other slot idle; codes 4/7 hold. Tuned on the 13.3in (E1004): a K "
+         "pixel white since the last full comes out very dark brown, not neutral black [1 ex]"),
     ]
     luts = {0: "s6_709_G13.bin", 1: "s6_709_G7_N8_mixB.bin", 2: "s6_709_PSA_r4.bin",
-            3: "s6_709_MIXg_r4.bin"}
+            3: "s6_709_MIXg_r4.bin", 4: "s6_133_bw_fast.bin"}
     # Base: the 0x0042 packets with mode 0 replaced by the lab-order stream.
     pkts = []
     for pid, b in base_packets("0x0042"):

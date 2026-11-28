@@ -85,6 +85,12 @@ refuses uploads (0xFD) for its 10-minute claim window; it was let expire, not cl
       every K/W/Y/B target right on both halves, no seam (photo). Cells asked to go back to green
       kept their old ink, the documented limit; py-opendisplay sent that update instead of
       raising PriorConflictError
+- [x] `fast_bw` (mode 7, `s6_133_bw_fast.bin`, about 4.2 s of waveform): stored in config with
+      modes 0/1/4/7, base frame, then three chained K/W updates, 8.7-8.9 s each end to end; the
+      waveform was picked by side-by-side slot tests on this glass. White clean; K is near-black,
+      a pixel white since the last full a shade lighter than one recently black. Stored-mode
+      frame 03 confirmed on glass by eye
+- [ ] `fast_bw` on the EE02 7.09in glass (only tuned on the 13.3in)
 - [ ] `full_quick`, `faster_cool` on this glass
 
 ### ESP32 (`s3-n16r8`) — EE02 dual-CS 7.09in Spectra 6 on glass, 2026-11-25
