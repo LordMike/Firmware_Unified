@@ -550,6 +550,8 @@ def assemble(key: int, base: str, pkts, modes, luts, *, budget: int, family: int
         out_pkts.append((0xB0, P.cal_body(idx, entries, pal["measured"], code_bits=pal["code_bits"])))
         cal_meta.append({"mode_index": idx, "palette": fn, "entries": len(entries),
                          "code_bits": pal["code_bits"], "measured": pal["measured"]})
+    if compress:
+        out_pkts = [(pid, P.compress_mode(b) if pid == 0xAE else b) for pid, b in out_pkts]
     framed = b"".join(P.frame(i + 1, pid, b) for i, (pid, b) in enumerate(out_pkts))
     return {"name": name_of[base], "key": f"0x{key:04X}", "base_preset": base, "drive_rev": DRIVE_REV,
             "budget_limit": budget, "lut_family": family, "busy_timeout_s": timeout_s,

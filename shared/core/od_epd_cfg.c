@@ -141,11 +141,91 @@ static const od_cfg_entry_t *mode_entry(uint8_t mode)
     return NULL;
 }
 
-static uint16_t io_seq_read(uint8_t mode, uint16_t off, uint8_t *dst, uint16_t len)
+/* A deflated sequence (seq_len bit 15) is inflated whole into one buffer, which serves the
+ * walk; only the active mode's sequence is ever resident. Without the inflater (no LUT cache on
+ * this target) a compressed mode reads as absent. */
+#if OD_EPD_LUT_CACHE > 0
+#ifndef OD_EPD_SEQ_INFLATE_MAX
+#define OD_EPD_SEQ_INFLATE_MAX OD_LUT_MAX_BYTES
+#endif
+OD_STATIC_ASSERT(OD_EPD_SEQ_INFLATE_MAX >= 512u && OD_EPD_SEQ_INFLATE_MAX <= OD_LUT_MAX_BYTES,
+                 "inflated sequence buffer: the largest generated sequence is ~500 B");
+
+static uint8_t s_seq_buf[OD_EPD_SEQ_INFLATE_MAX];
+static uint16_t s_seq_buf_len;
+static uint8_t s_seq_buf_mode;
+static uint32_t s_seq_buf_gen;
+static bool s_seq_buf_valid;
+
+static uint16_t seq_reader(void *ctx, uint16_t off, uint8_t *dst, uint16_t len)
+{
+    return (uint16_t)od_cfg_read((const od_cfg_entry_t *)ctx, (uint16_t)(MODE_OFF_SEQ + off),
+                                 dst, len);
+}
+
+static bool seq_inflate(uint8_t mode, const od_cfg_entry_t *e, uint16_t stored)
+{
+    const uint32_t gen = od_config_store_generation();
+    uint16_t out = 0u;
+
+    if (s_seq_buf_valid && s_seq_buf_mode == mode && s_seq_buf_gen == gen) {
+        return true;
+    }
+    s_seq_buf_valid = false;
+    if (!od_lut_inflate(seq_reader, (void *)e, stored, s_seq_buf, sizeof(s_seq_buf), &out) ||
+        out == 0u) {
+        od_log_warn("drive: mode %u sequence inflate failed", (unsigned)mode);
+        return false;
+    }
+    s_seq_buf_len = out;
+    s_seq_buf_mode = mode;
+    s_seq_buf_gen = gen;
+    s_seq_buf_valid = true;
+    return true;
+}
+#endif
+
+/* The stored seq_len word and the entry, or NULL. *stored is the low 15 bits. */
+static const od_cfg_entry_t *mode_seq(uint8_t mode, uint16_t *stored, bool *compressed)
 {
     const od_cfg_entry_t *e = mode_entry(mode);
+    uint8_t w[2];
+    uint16_t v;
 
-    return e != NULL ? (uint16_t)od_cfg_read(e, (uint16_t)(MODE_OFF_SEQ + off), dst, len) : 0u;
+    if (e == NULL || e->len < MODE_OFF_SEQ ||
+        od_cfg_read(e, MODE_OFF_SEQLEN, w, sizeof(w)) != sizeof(w)) {
+        return NULL;
+    }
+    v = rd16(w);
+    *stored = (uint16_t)(v & OD_MODE_SEQ_LEN_MASK);
+    *compressed = (v & OD_MODE_SEQ_COMPRESSED) != 0u;
+    if (*stored == 0u || (uint32_t)MODE_OFF_SEQ + *stored > e->len) {
+        return NULL;
+    }
+    return e;
+}
+
+static uint16_t io_seq_read(uint8_t mode, uint16_t off, uint8_t *dst, uint16_t len)
+{
+    uint16_t stored;
+    bool compressed;
+    const od_cfg_entry_t *e = mode_seq(mode, &stored, &compressed);
+
+    if (e == NULL) {
+        return 0u;
+    }
+    if (compressed) {
+#if OD_EPD_LUT_CACHE > 0
+        if (!seq_inflate(mode, e, stored) || (uint32_t)off + len > s_seq_buf_len) {
+            return 0u;
+        }
+        memcpy(dst, &s_seq_buf[off], len);
+        return len;
+#else
+        return 0u;
+#endif
+    }
+    return (uint16_t)od_cfg_read(e, (uint16_t)(MODE_OFF_SEQ + off), dst, len);
 }
 
 static bool io_mode_read(uint8_t index, od_epd_mode_t *out)
@@ -167,11 +247,28 @@ static bool io_mode_read(uint8_t index, od_epd_mode_t *out)
     out->temp_min_c = (int8_t)h[MODE_OFF_TMIN];
     out->temp_max_c = (int8_t)h[MODE_OFF_TMIN + 1u];
     out->temp_policy = h[MODE_OFF_TMIN + 2u];
-    out->seq_len = rd16(&h[MODE_OFF_SEQLEN]);
-    if (out->passes == 0u || out->passes > OD_EPD_MAX_PASSES ||
-        out->seq_len == 0u || (uint32_t)MODE_OFF_SEQ + out->seq_len > e->len) {
-        od_log_warn("drive: mode %u rejected", (unsigned)index);
-        return false;
+    {
+        const uint16_t v = rd16(&h[MODE_OFF_SEQLEN]);
+        const uint16_t stored = (uint16_t)(v & OD_MODE_SEQ_LEN_MASK);
+
+        if (out->passes == 0u || out->passes > OD_EPD_MAX_PASSES ||
+            stored == 0u || (uint32_t)MODE_OFF_SEQ + stored > e->len) {
+            od_log_warn("drive: mode %u rejected", (unsigned)index);
+            return false;
+        }
+        out->seq_len = stored;
+        if ((v & OD_MODE_SEQ_COMPRESSED) != 0u) {
+#if OD_EPD_LUT_CACHE > 0
+            if (!seq_inflate(index, e, stored)) {
+                return false;
+            }
+            out->seq_len = s_seq_buf_len;
+#else
+            od_log_warn("drive: mode %u is compressed; no inflater on this target",
+                        (unsigned)index);
+            return false;
+#endif
+        }
     }
     return true;
 }

@@ -16,6 +16,7 @@
 #include "od_epd_cfg.h"
 #include "od_epd_lut.h"
 #include "opendisplay_protocol.h"
+#include "opendisplay_structs.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -89,15 +90,61 @@ static unsigned count(const char *needle)
     return n;
 }
 
+typedef struct {
+    const uint8_t *p;
+    uint16_t n;
+} rm_src_t;
+
+static uint16_t rm_read(void *ctx, uint16_t off, uint8_t *dst, uint16_t len)
+{
+    const rm_src_t *s = (const rm_src_t *)ctx;
+
+    if ((uint32_t)off + len > s->n) {
+        return 0u;
+    }
+    memcpy(dst, s->p + off, len);
+    return len;
+}
+
+/* A mode's sequence: the stored bytes, or the inflated ones when seq_len bit 15 marks it
+ * compressed. NULL when it is compressed and this build has no inflater. */
+static const uint8_t *mode_seq(const uint8_t *body, uint16_t *n)
+{
+    const uint16_t v = (uint16_t)(body[35] | (body[36] << 8));
+
+    *n = (uint16_t)(v & OD_MODE_SEQ_LEN_MASK);
+    if ((v & OD_MODE_SEQ_COMPRESSED) == 0u) {
+        return body + 37;
+    }
+#if OD_EPD_LUT_CACHE > 0
+    {
+        static uint8_t buf[OD_LUT_MAX_BYTES];
+        rm_src_t src = { body + 37, *n };
+        uint16_t out = 0u;
+
+        if (!od_lut_inflate(rm_read, &src, *n, buf, sizeof buf, &out)) {
+            return NULL;
+        }
+        *n = out;
+        return buf;
+    }
+#else
+    return NULL;
+#endif
+}
+
 /* Image markers in a mode's sequence: IMAGE (one whole plane) or IMAGE_SLICE (part of one).
  * *windowed is set when the sequence has a WINDOW step. */
 static unsigned image_markers(const uint8_t *body, bool *windowed)
 {
-    const uint16_t n = (uint16_t)(body[35] | (body[36] << 8));
-    const uint8_t *q = body + 37;
+    uint16_t n;
+    const uint8_t *q = mode_seq(body, &n);
     unsigned k = 0u;
 
     *windowed = false;
+    if (q == NULL) {
+        return 0u;
+    }
     for (uint16_t i = 0u; i + 1u < n;) {
         if (q[i] != 0u) {
             i = (uint16_t)(i + 1u + q[i]);
@@ -190,6 +237,15 @@ static void test_panel(const rm_panel_t *p)
             continue;
         }
         {
+            uint16_t n;
+
+            if (mode_seq(body, &n) == NULL) {
+                CASE("a compressed sequence is absent without the inflater");
+                CHECK(od_epd_cfg_load(&d, &g_bus) && !od_epd_cfg_select(m, &info));
+                continue;
+            }
+        }
+        {
             bool windowed;
 
             /* A stock windowed partial runs only through the partial path, which tests/panels
@@ -248,22 +304,6 @@ static void test_panel(const rm_panel_t *p)
     }
 }
 
-typedef struct {
-    const uint8_t *p;
-    uint16_t n;
-} rm_src_t;
-
-static uint16_t rm_read(void *ctx, uint16_t off, uint8_t *dst, uint16_t len)
-{
-    const rm_src_t *s = (const rm_src_t *)ctx;
-
-    if ((uint32_t)off + len > s->n) {
-        return 0u;
-    }
-    memcpy(dst, s->p + off, len);
-    return len;
-}
-
 /* 7.3in hosttable: slot 5 has no 0xAF; it runs only with an inline table for this transfer. */
 static void test_inline(void)
 {
@@ -282,9 +322,9 @@ static void test_inline(void)
     }
     CHECK(od_color_display_geometry(&d, d.color_scheme, &g) ==
           OD_COLOR_OK);
+#if OD_EPD_LUT_CACHE > 0
     CHECK(od_epd_cfg_load(&d, &g_bus) && od_epd_cfg_select(8u, NULL));
     fx_bus_clear();
-#if OD_EPD_LUT_CACHE > 0
     CASE("hosttable: the inline table (F1d6 as a host sends it, raw) runs through the stream");
     {
         rm_src_t src = { fast6->body + 4, (uint16_t)(fast6->n - 4u) };
