@@ -37,9 +37,7 @@
 #include "opendisplay_protocol.h"
 #include "structs.h"
 #include "touch_input.h"
-#if defined(OPENDISPLAY_FASTEPD)
-#include "display_fastepd.h"
-#endif
+#include "display_native.h"
 
 extern struct od_config globalConfig;
 extern volatile uint8_t pwrmgmState;
@@ -154,13 +152,11 @@ void epdSessionForceOff(void)
     if (od_display_active()) {
         od_display_abort();
     }
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver() && pwrmgmState != PWR_OFF) {
-        fastepd_direct_sleep();
+        native_direct_sleep();
         /* The rail is about to drop: the next push must fully re-init the controller. */
-        fastepd_mark_hw_deinitialized();
+        native_mark_hw_deinitialized();
     }
-#endif
     od_epd_esp_close();
     if (pwrmgmState != PWR_OFF) {
         od_log_info("[EPD session] force off");

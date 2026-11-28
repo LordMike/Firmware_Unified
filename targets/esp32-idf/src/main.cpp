@@ -1379,11 +1379,7 @@ void pwrmgm(bool onoff){
             od_hal_gpio_config_output(48, true);
         }
     }
-#if defined(OPENDISPLAY_FASTEPD)
-    const bool fastepd_driver_spi = fastepd_driver_used();
-#else
-    const bool fastepd_driver_spi = false;
-#endif
+    const bool native_driver = displayUsesNativeDriver();
     const DisplayConfig& disp = globalConfig.displays[0];
     if (onoff) {
         if (globalConfig.system_config.pwr_pin != 0xFF) {
@@ -1392,7 +1388,7 @@ void pwrmgm(bool onoff){
         } else {
             od_log_warn("Power pin not set");
         }
-        if (!fastepd_driver_spi) {
+        if (!native_driver) {
             if (disp.reset_pin != 0xFF) {
                 od_hal_gpio_config_output(disp.reset_pin, true);
             }

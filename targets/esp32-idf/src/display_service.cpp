@@ -34,9 +34,7 @@
 #include "od_controller_esp.h"
 #include "od_display_esp.h"
 #include "od_epd_esp.h"
-#if defined(OPENDISPLAY_FASTEPD)
-#include "display_fastepd.h"
-#endif
+#include "display_native.h"
 
 #include "wifi_service.h"
 
@@ -161,29 +159,29 @@ void checkTransferTimeouts(void) {
 extern uint8_t staticRowBuffer[BOOT_ROW_BUFFER_SIZE];
 
 
-/* IT8951 and parallel panels are on FastEPD's built-in drivers; od_controller_esp says which
- * (from 0xB3 only). Every other panel is driven from drive packets. */
-bool displayConfigUsesNativeDriver(const struct DisplayConfig *d) {
-#if !defined(OPENDISPLAY_FASTEPD)
-    (void)d;
+/* A built-in driver drives the display when 0xB3 names IT8951, or a parallel panel in a build
+ * with FastEPD (display_native.h); od_controller_esp reads 0xB3 and nothing else. Every other
+ * panel is driven from drive packets. */
+static bool nativeClass(uint8_t cls) {
+    if (cls == OD_CTRL_CLASS_IT8951) return true;
+#if defined(OPENDISPLAY_FASTEPD)
+    if (cls == OD_CTRL_CLASS_PARALLEL) return true;
+#endif
     return false;
-#else
+}
+
+bool displayConfigUsesNativeDriver(const struct DisplayConfig *d) {
     if (d == nullptr) return false;
     if (globalConfig.display_count > 0 && d == &globalConfig.displays[0]) {
-        return od_controller_esp()->cls != OD_CTRL_CLASS_COMMAND;
+        return nativeClass(od_controller_esp()->cls);
     }
     struct od_controller_desc desc;
     od_controller_esp_describe(d, &desc);
-    return desc.cls != OD_CTRL_CLASS_COMMAND;
-#endif
+    return nativeClass(desc.cls);
 }
 
 bool displayUsesNativeDriver(void) {
     return globalConfig.display_count > 0 && displayConfigUsesNativeDriver(&globalConfig.displays[0]);
-}
-
-bool fastepd_driver_used(void) {
-    return displayUsesNativeDriver();
 }
 
 
@@ -879,7 +877,6 @@ void initDisplay(){
     const DisplayConfig& d = globalConfig.displays[0];
     od_log_info("Display: panel_ic %u, %ux%u", (unsigned)d.panel_ic_type,
                 (unsigned)d.pixel_width, (unsigned)d.pixel_height);
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver()) {
         int bitsPerPixel = displayBootBitsPerPixel(d.color_scheme);
         if (bitsPerPixel == 0) {
@@ -889,10 +886,10 @@ void initDisplay(){
         }
         displayRailAcquire();
         od_log_info("Display: built-in driver, %d bpp", bitsPerPixel);
-        fastepd_epaper_begin();
-        if (fastepd_init_failed()) {
+        native_epaper_begin();
+        if (native_init_failed()) {
             od_log_warn("FastEPD init failed — skipping boot refresh");
-            fastepd_mark_hw_deinitialized();
+            native_mark_hw_deinitialized();
             pwrmgm(false);
             od_watchdog_app_phase(OD_WDT_PHASE_IDLE);
             return;
@@ -906,8 +903,8 @@ void initDisplay(){
             }
             od_log_info("EPD refresh: FULL (boot, FastEPD)");
             touchSuspendForEpdRefresh();
-            fastepd_full_update();
-            fastepd_wait_refresh(60);
+            native_full_update();
+            native_wait_refresh(60);
             epdSessionForceOff();
             touchResumeAfterEpdRefresh();
         } else {
@@ -916,7 +913,6 @@ void initDisplay(){
         od_watchdog_app_phase(OD_WDT_PHASE_IDLE);
         return;
     }
-#endif
     if (!displayBootConfigDriven()) {
         od_log_warn("Boot screen refresh did not complete");
     }
@@ -926,11 +922,9 @@ void initDisplay(){
 /* Bits per pixel the boot renderer draws for the built-in drivers' framebuffers. */
 int displayBootBitsPerPixel(uint8_t colorScheme) {
     if (colorScheme == OD_COLOR_SCHEME_GRAY8) return 0;
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver() && (od_controller_esp()->flags & OD_CTRL_FLAG_GRAY16) != 0u) {
         return 4;
     }
-#endif
     if (colorScheme == OD_COLOR_SCHEME_BWGBRY || colorScheme == OD_COLOR_SCHEME_GRAY16) return 4;
     if (colorScheme == OD_COLOR_SCHEME_BWRY || colorScheme == OD_COLOR_SCHEME_GRAY4) return 2;
     if (colorScheme == OD_COLOR_SCHEME_MONO || colorScheme == OD_COLOR_SCHEME_BWR ||
@@ -1072,7 +1066,6 @@ static void touchResumeAfterUpload(void) {
     }
 }
 
-#if defined(OPENDISPLAY_FASTEPD)
 enum NativeXferMode : uint8_t {
     NATIVE_XFER_IDLE = 0,
     NATIVE_XFER_FULL,
@@ -1110,14 +1103,11 @@ static od_color_status_t nativeGeometry(const struct DisplayConfig& d, od_color_
     }
     return od_color_display_geometry(&d, d.color_scheme, geometry);
 }
-#endif
 
 void displayXferClear(bool forceOff) {
     bool nativeActive = false;
-#if defined(OPENDISPLAY_FASTEPD)
     nativeActive = nativeXfer.mode != NATIVE_XFER_IDLE;
     memset(&nativeXfer, 0, sizeof(nativeXfer));
-#endif
     if (od_display_active()) {
         od_display_abort();
     }
@@ -1131,9 +1121,7 @@ void displayXferClear(bool forceOff) {
 
 extern "C" void od_xfer_app_prepare_start(void) {
     bool busy = od_display_active();
-#if defined(OPENDISPLAY_FASTEPD)
     busy = busy || nativeXfer.mode != NATIVE_XFER_IDLE;
-#endif
     if (busy) displayXferClear(false);
 }
 
@@ -1143,14 +1131,12 @@ extern "C" bool od_xfer_app_panel_info(od_xfer_panel_info_t *out) {
     memset(out, 0, sizeof(*out));
     out->width = d.pixel_width;
     out->height = d.pixel_height;
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver()) {
         if (d.color_scheme == OD_COLOR_SCHEME_GRAY8) return false;
         if (nativeGeometry(d, &out->geometry) != OD_COLOR_OK) return false;
         out->partial_enabled = true;
         return true;
     }
-#endif
     out->needs_migration = od_display_needs_migration();
     const bool geometryOk = od_color_display_geometry(&d, d.color_scheme, &out->geometry) == OD_COLOR_OK;
     if (!geometryOk && !out->needs_migration) return false;
@@ -1173,11 +1159,10 @@ static bool displayStarted(od_display_rc_t rc, const char *what) {
     return true;
 }
 
-#if defined(OPENDISPLAY_FASTEPD)
 /* A built-in driver whose init failed takes no frame: refuse the START instead of ACKing a
  * stream that would be dropped, and drop the rail the begin just took. */
 static bool nativeStarted(const char *what) {
-    if (!fastepd_init_failed()) {
+    if (!native_init_failed()) {
         return true;
     }
     od_log_error("display: %s refused, built-in driver init failed", what);
@@ -1186,21 +1171,18 @@ static bool nativeStarted(const char *what) {
     touchResumeAfterUpload();
     return false;
 }
-#endif
 
 extern "C" bool od_xfer_app_begin_full(const od_color_geometry_t *geometry) {
     if (geometry == nullptr || geometry->total_bytes == 0u) return false;
     touchSuspendForUpload();
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver()) {
         nativeXfer.mode = NATIVE_XFER_FULL;
         nativeXfer.total_bytes = geometry->total_bytes;
-        fastepd_prepare_hardware();
+        native_prepare_hardware();
         displayRailAcquire();
-        fastepd_direct_write_reset();
+        native_direct_write_reset();
         return nativeStarted("full upload");
     }
-#endif
     return displayStarted(od_display_begin_full(geometry), "full upload");
 }
 
@@ -1208,7 +1190,6 @@ extern "C" bool od_xfer_app_begin_partial(uint16_t x, uint16_t y, uint16_t width
                                             uint16_t height, uint32_t planeBytes) {
     if (planeBytes == 0u) return false;
     touchSuspendForUpload();
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver()) {
         nativeXfer.mode = NATIVE_XFER_PARTIAL;
         nativeXfer.total_bytes = planeBytes * 2u;
@@ -1217,28 +1198,25 @@ extern "C" bool od_xfer_app_begin_partial(uint16_t x, uint16_t y, uint16_t width
         nativeXfer.width = width;
         nativeXfer.height = height;
         displayRailAcquire();
-        fastepd_partial_prepare(x, y, width, height);
+        native_partial_prepare(x, y, width, height);
         return nativeStarted("partial upload");
     }
-#endif
     return displayStarted(od_display_begin_partial(x, y, width, height, planeBytes),
                           "partial upload");
 }
 
 extern "C" uint32_t od_xfer_app_write(uint32_t streamOffset, od_span_t data) {
     if (!od_span_valid(data) || data.n == 0u || data.n > UINT32_MAX) return 0u;
-#if defined(OPENDISPLAY_FASTEPD)
     if (nativeXfer.mode != NATIVE_XFER_IDLE) {
         if (streamOffset > nativeXfer.total_bytes ||
             data.n > nativeXfer.total_bytes - streamOffset) {
             return 0u;
         }
         if (nativeXfer.mode == NATIVE_XFER_FULL) {
-            return fastepd_direct_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
+            return native_direct_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
         }
-        return fastepd_partial_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
+        return native_partial_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
     }
-#endif
     od_watchdog_app_phase(OD_WDT_PHASE_STREAM);
     const bool accepted = od_display_write(streamOffset, data.p, data.n);
     return accepted && !od_epd_esp_faulted() ? (uint32_t)data.n : 0u;
@@ -1269,19 +1247,18 @@ extern "C" void od_xfer_app_barrier_abort(const od_reply_t *owner) {
     displayXferClear(true);
 }
 
-#if defined(OPENDISPLAY_FASTEPD)
 static bool nativeRefresh(uint8_t mode) {
     bool ok;
     epdRefreshInProgress = true;
     if (nativeXfer.mode == NATIVE_XFER_PARTIAL) {
         od_log_info("EPD refresh: PARTIAL (rect %u,%u %ux%u)", nativeXfer.x, nativeXfer.y,
                     nativeXfer.width, nativeXfer.height);
-        ok = fastepd_partial_refresh(mode);
+        ok = native_partial_refresh(mode);
     } else {
         od_log_info("EPD refresh: %s (mode=%u)", mode == 1u ? "FAST" : "FULL",
                     (unsigned)mode);
-        fastepd_direct_refresh(mode);
-        ok = fastepd_wait_refresh(60);
+        native_direct_refresh(mode);
+        ok = native_wait_refresh(60);
     }
     endRefresh();
     memset(&nativeXfer, 0, sizeof(nativeXfer));
@@ -1289,17 +1266,14 @@ static bool nativeRefresh(uint8_t mode) {
     displayRailRelease(ok);
     return ok;
 }
-#endif
 
 extern "C" bool od_xfer_app_refresh(uint8_t mode, bool *completed) {
     if (completed == nullptr) return false;
-#if defined(OPENDISPLAY_FASTEPD)
     if (nativeXfer.mode != NATIVE_XFER_IDLE) {
         *completed = nativeRefresh(mode);
         requestAdvertisingRestart();
         return true;
     }
-#endif
     if (!od_display_active() || od_epd_esp_faulted()) return false;
     od_log_info("EPD refresh: mode=%u", (unsigned)mode);
     epdRefreshInProgress = true;
@@ -1336,17 +1310,3 @@ bool transferActive(void) {
 }
 
 
-// See display_service.h for why this exists rather than main.cpp calling SPI.end() itself.
-//
-// The REAL implementation is in display_fastepd.cpp, which is the file that legitimately owns
-// the FastEPD vendor adapter. This is the fallback for boards that compile no FastEPD at all,
-// and it is a NO-OP BY PROOF rather than by assumption: the adapter's bus is only ever brought
-// up by SPI.beginTransaction(), whose only callers are FastEPD.inl and display_fastepd.cpp --
-// both compiled out here -- so compat SPI's _bus_ok is always false and the SPI.end() this
-// replaces could never have freed anything on such a board.
-//
-// display_service.cpp has no FastEPD/vendor adapter dependency at all. The SPI panel bus is
-// released by od_epd_esp_close() on every power-down path.
-#if !defined(OPENDISPLAY_FASTEPD)
-void displayReleaseSpiBus(void) { }
-#endif

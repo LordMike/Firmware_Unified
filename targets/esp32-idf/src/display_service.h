@@ -24,8 +24,6 @@ void epdSessionForceOff(void);   // power the panel fully down now (idempotent)
 void epdSessionTick(void);       // millis()-poll from loop()/idleDelay(): expire keep-alive
 bool epdSessionIsWarm(void);     // true when the panel is powered-idle (PWR_WARM)
 
-/* True when display 0 is on a built-in driver (IT8951 / FastEPD parallel); see od_display_esp.h. */
-bool fastepd_driver_used(void);
 float readBatteryVoltage();
 float readChipTemperature();
 void updatemsdata();
@@ -63,16 +61,9 @@ void endRefresh(void);
 // Shared transfer timeout policy.
 void checkTransferTimeouts(void);
 
-/* Release the panel SPI bus. Called from main.cpp's deep-sleep teardown, which used to reach
- * for SPI.end() itself -- the last thing keeping <SPI.h> in that file (phase C step 12).
- *
- * It belongs here rather than there on ownership grounds: vendor/fastepd/SPI.h's end() releases the
- * device AND frees the bus using ownership state (_owns_bus) that only this layer sets up, and
- * whether the bus is owned at all depends on the FastEPD driver selection this layer makes.
- * main.cpp asking the display to release its own bus is the same shape as it asking
- * wifi_service for the link state rather than reaching into esp_wifi (step 9b-ii).
- *
- * No-op when the FastEPD parallel driver owns the pins -- that path never took the SPI bus. */
+/* Release the panel SPI bus before deep sleep (implemented in display_native.cpp). The IT8951
+ * frees its own spi_master device; the FastEPD adapter's SPI object is freed by
+ * display_fastepd.cpp, which owns it; the parallel driver never takes SPI. */
 void displayReleaseSpiBus(void);
 // Origin used by the target watchdog to select the link it may drop.
 od_origin_t transferSessionOrigin(void);

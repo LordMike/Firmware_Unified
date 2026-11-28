@@ -1,7 +1,7 @@
 #include "boot_screen.h"
 
 #include "communication.h"
-#include "display_fastepd.h"
+#include "display_native.h"
 #include "display_service.h"
 #include "encryption.h"
 /* securityConfig is a reference to globalConfig.security, not an object of its own. Declaring it
@@ -29,13 +29,9 @@ static uint8_t s_boot_qr[256];
 static const struct od_boot_bufs s_bufs = {
     staticRowBuffer, BOOT_ROW_BUFFER_SIZE, s_boot_qr, sizeof(s_boot_qr)};
 
-/* Two sinks for one renderer: od_display's stream for config-driven panels, FastEPD's
- * framebuffer for the panels on a built-in driver (built with OD_DISPLAY_SHARED_BOOT_SINK=0). */
-#if defined(OPENDISPLAY_FASTEPD)
+/* Two sinks for one renderer: od_display's stream for config-driven panels, display_native for
+ * the panels on a built-in driver (built with OD_DISPLAY_SHARED_BOOT_SINK=0). */
 #define NATIVE() displayUsesNativeDriver()
-#else
-#define NATIVE() false
-#endif
 
 int od_boot_app_begin_frame(uint16_t width, uint16_t height, uint8_t segments)
 {
@@ -51,13 +47,11 @@ int od_boot_app_begin_plane(int plane)
 
 int od_boot_app_write_row(uint16_t y, uint8_t segment, const uint8_t *row, uint16_t len)
 {
-#if defined(OPENDISPLAY_FASTEPD)
   if (NATIVE()) {
     if (segment != 0u) return -1;
-    fastepd_boot_write_row(y, row, len);
+    native_boot_write_row(y, row, len);
     return 0;
   }
-#endif
   return od_display_boot_sink_write_row(y, segment, row, len);
 }
 
@@ -69,12 +63,10 @@ int od_boot_app_end_plane(int plane)
 
 int od_boot_app_end_frame(void)
 {
-#if defined(OPENDISPLAY_FASTEPD)
   if (NATIVE()) {
-    fastepd_boot_skip_planes();
+    native_boot_skip_planes();
     return 0;
   }
-#endif
   return od_display_boot_sink_end_frame();
 }
 
@@ -161,17 +153,16 @@ static bool claim_app_draw(enum od_setup_screen kind, uint32_t code)
     return false;
   }
   od_watchdog_app_phase(OD_WDT_PHASE_BOOT_REFRESH);
-#if defined(OPENDISPLAY_FASTEPD)
   if (NATIVE()) {
     if (displayBootBitsPerPixel(globalConfig.displays[0].color_scheme) != 0) {
       displayRailAcquire();
-      fastepd_epaper_begin();
-      if (fastepd_init_failed()) {
-        fastepd_mark_hw_deinitialized();
+      native_epaper_begin();
+      if (native_init_failed()) {
+        native_mark_hw_deinitialized();
       } else if (od_boot_screen_render_setup(&globalConfig, kind, code, &s_bufs)) {
         touchSuspendForEpdRefresh();
-        fastepd_full_update();
-        ok = fastepd_wait_refresh(60);
+        native_full_update();
+        ok = native_wait_refresh(60);
         touchResumeAfterEpdRefresh();
       }
       epdSessionForceOff();
@@ -179,7 +170,6 @@ static bool claim_app_draw(enum od_setup_screen kind, uint32_t code)
     od_watchdog_app_phase(OD_WDT_PHASE_IDLE);
     return ok;
   }
-#endif
   if (!od_display_needs_migration()) {
     touchSuspendForEpdRefresh();
     ok = od_display_setup_screen(&globalConfig, kind, code, &s_bufs) == OD_DISPLAY_OK;

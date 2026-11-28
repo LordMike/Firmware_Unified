@@ -1220,8 +1220,8 @@ nordic_panel_library_absent() {
 check "nordic: no panel library" nordic_panel_library_absent
 
 # PERMANENT. ESP32 drives every SPI panel from the config's drive packets the same way. FastEPD
-# stays, for the IT8951 and parallel panels on its built-in drivers (display_fastepd.cpp is the
-# only file that may name it); bb_epaper, a panel-id table or the od_hal_panel vtable coming back
+# stays, for the parallel panels (display_fastepd.cpp is the only file that may name it; IT8951
+# is display_it8951.cpp on plain spi_master); bb_epaper, a panel-id table or the od_hal_panel vtable coming back
 # is a second SPI display path.
 esp32_panel_library_absent() {
     local rc=0

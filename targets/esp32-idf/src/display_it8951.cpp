@@ -8,8 +8,6 @@
  */
 #include "display_it8951.h"
 
-#if defined(OPENDISPLAY_FASTEPD)
-
 #include <stdlib.h>
 #include <string.h>
 
@@ -747,4 +745,3 @@ extern "C" void od_it8951_release_bus(void)
     }
 }
 
-#endif /* OPENDISPLAY_FASTEPD */
