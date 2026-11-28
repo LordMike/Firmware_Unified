@@ -94,7 +94,9 @@ refuses uploads (0xFD) for its 10-minute claim window; it was let expire, not cl
       modes, with the board packets is 3399 B and stores; mode 0 full (31.5 s), three chained
       `fast_bw` updates (8.4-8.7 s) and `colour32` (3 passes, 35.4 s) run from inflated
       sequences, no inflate or mode-rejection warning on the serial log
-- [ ] `colour32` from compressed sequences checked on glass by eye
+- [ ] `colour32` on this glass: ran to completion but did not draw right (by eye); taken out of
+      the set (mode 5 unassigned) until it does. Whether the 7.09in palette or the 3rd pass is at
+      fault is open
 - [ ] `fast_bw` on the EE02 7.09in glass (only tuned on the 13.3in)
 - [ ] `full_quick`, `faster_cool` on this glass
 

@@ -1120,28 +1120,6 @@
           "seq_bytes": 330
         },
         {
-          "mode_index": 5,
-          "name": "colour32",
-          "experimental": true,
-          "experimental_note": "32 colours in 3 passes, G13 -> PS_best_A -> MIXg on set 4 (PLL-04 tables carry a rate-4 LUTC), about 35 s; 74 distinct at dE00 5 (38 at 8) vs 6 stock, camera-provisional; 0xB0 = 32-entry maximin palette in 3-bit codes (T-115, R-0244)",
-          "budget_cost": 1,
-          "lut_slot": [
-            0,
-            2,
-            3
-          ],
-          "passes": 3,
-          "hold_mask": null,
-          "held_k_code": null,
-          "temp_window_c": [
-            15,
-            25
-          ],
-          "temp_policy": "substitute",
-          "seq_steps": 94,
-          "seq_bytes": 330
-        },
-        {
           "mode_index": 6,
           "name": "colour20",
           "experimental": true,
@@ -1204,13 +1182,6 @@
           "stored_bytes": 111
         },
         {
-          "slot": 3,
-          "compressed": true,
-          "wave": "s6_709_MIXg_r4.bin",
-          "raw_bytes": 800,
-          "stored_bytes": 180
-        },
-        {
           "slot": 4,
           "compressed": true,
           "wave": "s6_133_bw_fast.bin",
@@ -1220,13 +1191,6 @@
       ],
       "calibrations": [
         {
-          "mode_index": 5,
-          "palette": "palettes/ee02_709_colour32.json",
-          "entries": 32,
-          "code_bits": 3,
-          "measured": true
-        },
-        {
           "mode_index": 6,
           "palette": "palettes/ee02_709_colour20.json",
           "entries": 20,
@@ -1234,7 +1198,7 @@
           "measured": true
         }
       ],
-      "config_bytes": 3170,
+      "config_bytes": 2491,
       "packets": [
         {
           "id": 177,
@@ -1262,10 +1226,6 @@
         },
         {
           "id": 174,
-          "body_hex": "0005636f6c6f7572333200000000ff030f1901000203ffffffffff0000000000000000b680454d3b0ec2500c73de87575595a8405d18508538403738000b1b031d91e00e9c819bb09705cec2505189898d2390e451581cdbb193f4882cbbb76d51d4f029c27b5d8f773e47427f0ad9583c5eecc6a18e3bafb64acc66c11bc518dd5b2b511d3171928b8a513f67a20555fb836b6cc9564fd40d34c4645e2db5710d7a7ad0952a6fa4d27f65a3d25c0c574d955009c7d7e2881f3b928f82ac0920ca116024c584a448da71bf04fc14521a4949f0e71aa30bc13e8b0f010101ff"
-        },
-        {
-          "id": 174,
           "body_hex": "0006636f6c6f7572323000000000ff020f19010002ffffffffffff0000000000000000b680454d3b0ec2500c73de87575595a8405d18508538403738000b1b031d91e00e9c819bb09705cec2505189898d2390e451581cdbb193f4882cbbb76d51d4f029c27b5d8f773e47427f0ad9583c5eecc6a18e3bafb64acc66c11bc518dd5b2b511d3171928b8a513f67a20555fb836b6cc9564fd40d34c4645e2db5710d7a7ad0952a6fa4d27f65a3d25c0c574d955009c7d7e2881f3b928f82ac0920ca116024c584a448da71bf04fc14521a4949f0e71aa30bc13e8b0f010101ff"
         },
         {
@@ -1286,15 +1246,7 @@
         },
         {
           "id": 175,
-          "body_hex": "0083ecb2b591310a023110452fa478008b3d897804b137ce4d3c819a5254743d815b5a8a8d8dc82f14b758c237814d82109b751d486632307f665e3859bd9e7b03e240827417c675185ce310258dd7adb6508431946f45cabeeec0708a0d017485d49939b991e00e35f202820256b7e375cfec7fe8fc62567719e6e5d5870fae633734e866cb8e75998e594972c893d9ec62d1cc5c0290054702d31bb4b47562de2a40b5486e91c33c72d835e150baf5bc826aeddffe666f"
-        },
-        {
-          "id": 175,
           "body_hex": "0084704dfb5f53bedd7cdfdfff3402ef4961ceffbf7f7ffe7e9bacffefd72389ee3737ad7f539ffffefc7b32cd7dfbefffffb5f12081f7c80afed5e5d7d6e7dbacafc561ee8806a3e1000500"
-        },
-        {
-          "id": 176,
-          "body_hex": "0005032031019c2904fd61122001350a340657fead01e71cf5fe31f8060093187b01fe0d0b017a0e0e14c51333019322710ac11921019c27380060000e011a151dfa730315010b11f50076ef9001db178504ab026a01b71f3001e905e200670f14008b061801881c1509dc0da601891c07fa070a4a00f421c6ff1b17e0001610ce062b0959016820ff021ffe55005b270b02b007e900021491ffe8fe1b019f170e14861122016d28860070209601ee1929fcabfe8001a9223605ba0880001c172bfe1e0832007b162f07350e1d01a4239bfe460ba001f910e007ea011201920dd20238fc29014c1877014ef1990171265afe0e05a801db1a02018f035300522050056410"
         },
         {
           "id": 176,
