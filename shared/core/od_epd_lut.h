@@ -25,9 +25,10 @@
 extern "C" {
 #endif
 
-/* 0xAF body byte 1. */
-#define OD_LUT_SLOT_COMPRESSED   0x80u
-#define OD_LUT_SLOT_ID_MASK      0x0Fu
+/* 0xAF body byte 1. Spelled token for token as in opendisplay_structs.h (2.8), so a unit
+ * including both sees an identical redefinition. */
+#define OD_LUT_SLOT_COMPRESSED      (1u << 7)
+#define OD_LUT_SLOT_ID_MASK         0x0Fu
 #define OD_LUT_SLOT_MAX          16u
 
 /* Largest inflated (and stored) table. Also the deflate window: 10 bits. */

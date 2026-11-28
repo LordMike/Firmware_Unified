@@ -91,6 +91,7 @@ HOLD_MASK = {
     ("s73_spectra6", "partialcool"): 1 << 4,  # code 4 = hold (R-0234)
     ("ee02_709_spectra6", "changedonly"): (1 << 4) | (1 << 7),  # 4/7 hardwired holds (R-0032)
     ("ee02_709_spectra6", "partial4ink"): (1 << 4) | (1 << 7),  # codes 4/7 hold (R-0240)
+    ("ee02_709_spectra6", "fast_bw"): (1 << 4) | (1 << 7),  # codes 4/7 hold
 }
 
 
@@ -475,16 +476,16 @@ def build_ee02() -> dict:
         (4, "partial4ink", s709_custom("0F 00 1A 22 24 26", 0x04), 1, 0, 0, 1,
          "G7_N8_mixB flashing partial, 11.5 s, band-robust (sets 4 and 5); K/W/Y/B targets only "
          "(no R/G drive: an R or G cell keeps its old ink); codes 4/7 hold (R-0240, R-0242) [1 ex]"),
-        (5, "colour32", s709_custom("0F 00 1A 24 30 38", 0x08), [0, 2, 3], -40, 25, 1,
-         "32 colours in 3 passes, G13 -> PS_best_A -> MIXg on set 4 (PLL-04 tables carry a rate-4 "
-         "LUTC), about 35 s; 74 distinct at dE00 5 (38 at 8) vs 6 stock, camera-provisional; 0xB0 = "
-         "32-entry maximin palette in 3-bit codes (T-115, R-0244)"),
         (6, "colour20", s709_custom("0F 00 1A 24 30 38", 0x08), [0, 2], -40, 25, 1,
          "20 colours in 2 passes, G13 -> PS_best_A on set 4, about 27 s; 29 distinct at dE00 5 (19 at "
          "8) vs 6 stock, camera-provisional; 0xB0 = 20-entry maximin palette in 3-bit codes (R-0244)"),
+        (7, "fast_bw", s709_custom("0F 00 1A 22 24 26", 0x04), 4, 0, 0, 1,
+         "K/W-only partial, about 4.2 s of waveform: G7_N8_mixB's main and final rows for K (final "
+         "doubled) and W, every other slot idle; codes 4/7 hold. Tuned on the 13.3in (E1004): a K "
+         "pixel white since the last full comes out very dark brown, not neutral black [1 ex]"),
     ]
     luts = {0: "s6_709_G13.bin", 1: "s6_709_G7_N8_mixB.bin", 2: "s6_709_PSA_r4.bin",
-            3: "s6_709_MIXg_r4.bin"}
+            4: "s6_133_bw_fast.bin"}
     # Base: the 0x0042 packets with mode 0 replaced by the lab-order stream.
     pkts = []
     for pid, b in base_packets("0x0042"):
@@ -493,7 +494,7 @@ def build_ee02() -> dict:
             b = b[:35] + struct.pack("<H", len(seq)) + seq
         pkts.append((pid, b))
     return assemble(key, "0x0042", pkts, modes, luts, budget=10, family=FAMILY_S6, timeout_s=120,
-                    cals={5: "palettes/ee02_709_colour32.json", 6: "palettes/ee02_709_colour20.json"})
+                    cals={6: "palettes/ee02_709_colour20.json"})
 
 
 # ------------------------------------------------------------------------------------- assembly
@@ -545,6 +546,8 @@ def assemble(key: int, base: str, pkts, modes, luts, *, budget: int, family: int
         out_pkts.append((0xB0, P.cal_body(idx, entries, pal["measured"], code_bits=pal["code_bits"])))
         cal_meta.append({"mode_index": idx, "palette": fn, "entries": len(entries),
                          "code_bits": pal["code_bits"], "measured": pal["measured"]})
+    if compress:
+        out_pkts = [(pid, P.compress_mode(b) if pid == 0xAE else b) for pid, b in out_pkts]
     framed = b"".join(P.frame(i + 1, pid, b) for i, (pid, b) in enumerate(out_pkts))
     return {"name": name_of[base], "key": f"0x{key:04X}", "base_preset": base, "drive_rev": DRIVE_REV,
             "budget_limit": budget, "lut_family": family, "busy_timeout_s": timeout_s,

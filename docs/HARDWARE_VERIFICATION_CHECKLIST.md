@@ -72,6 +72,33 @@ refuses uploads (0xFD) for its 10-minute claim window; it was let expire, not cl
 - [x] BLE interval: BlueZ 5.85 connects at 45 ms; after `od_ble_request_fast_link()` the link
       runs at 15 ms (2M PHY, MTU 256) on every connect, 2026-11-28 (OpenDisplay/Firmware#190)
 - [ ] Incompressible frame timed at 15 ms against 45 ms
+- [x] i1Pro stock inks (`panels/palettes/spectra6_0x0042_ODD89585.json`), six bands, two reads
+      per ink on each half, tile drift 0.05 % Y, 2026-11-28. Media-relative Lab: K (25.2, 13.4,
+      -16.5), Y (93.8, -2.7, 92.5), R (46.5, 64.6, 48.2), B (50.3, 3.4, -49.8), G (56.9, -28.5,
+      6.0); contrast 22.3. The halves agree within 1.24 dE76 (yellow, blue largest)
+- [x] `refresh_modes.json` `ee02_709_spectra6` modes 0-4 (the 7.09in set, base `0x0042`) on this
+      glass, config with SHT40 (25 C), 2026-11-28. Modes 5-6 (`colour32`, `colour20`) were left
+      out: with this board's packets the whole set is 4096 B, over the 4000 B transfer ceiling
+- [x] `changedonly`: base frame, then two six-ink updates; only the changed cells refreshed, 31 s
+      each (stock waveform)
+- [x] `partial4ink`: base frame, then three K/W/Y/B updates, 15.4-15.8 s each against 31.3 s full;
+      every K/W/Y/B target right on both halves, no seam (photo). Cells asked to go back to green
+      kept their old ink, the documented limit; py-opendisplay sent that update instead of
+      raising PriorConflictError
+- [x] `fast_bw` (mode 7, `s6_133_bw_fast.bin`, about 4.2 s of waveform): stored in config with
+      modes 0/1/4/7, base frame, then three chained K/W updates, 8.7-8.9 s each end to end; the
+      waveform was picked by side-by-side slot tests on this glass. White clean; K is near-black,
+      a pixel white since the last full a shade lighter than one recently black. Stored-mode
+      frame 03 confirmed on glass by eye
+- [x] Compressed 0xAE sequences (structs 2.8): the whole `ee02_709_spectra6` set, all eight
+      modes, with the board packets is 3399 B and stores; mode 0 full (31.5 s), three chained
+      `fast_bw` updates (8.4-8.7 s) and `colour32` (3 passes, 35.4 s) run from inflated
+      sequences, no inflate or mode-rejection warning on the serial log
+- [ ] `colour32` on this glass: ran to completion but did not draw right (by eye); taken out of
+      the set (mode 5 unassigned) until it does. Whether the 7.09in palette or the 3rd pass is at
+      fault is open
+- [ ] `fast_bw` on the EE02 7.09in glass (only tuned on the 13.3in)
+- [ ] `full_quick`, `faster_cool` on this glass
 
 ### ESP32 (`s3-n16r8`) — EE02 dual-CS 7.09in Spectra 6 on glass, 2026-11-25
 
