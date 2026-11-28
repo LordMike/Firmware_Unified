@@ -1493,6 +1493,23 @@ Open:
       reconnect for 120 s aborts the upload (log line), `off = 0` after a drop restarts it, and a
       battery-configured unit does not deep-sleep while the upload is held.
 
+### IT8951 native drive modes, no framebuffer (2026-11-28)
+
+Same board, now OD505CD8. Image `s3-n16r8-extuart` from branch `esp32/it8951-drive-modes`, built
+on f7ea693 plus the native-mode change (before the timeout, temperature and error-code fixes, which
+are host-tested only). Plaintext, unclaimed (writes taken after the 10-minute claim window).
+`screen_timeout_seconds` 0, so the controller was powered off before every frame. The config is
+GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
+
+- [x] Config written and read back with all nine modes. The old NVS config did not carry over.
+- [x] Every mode ACKed through CMD_DRIVE_WRITE, compressed, temperature 24 C. 16-gray frames
+      (1,314,144 B) took 12.4-13.2 s end to end: full/GC16, GL16, GLR16, GLD16, DU4. 1-bit frames
+      (328,536 B) took 5.0-6.0 s: DU, A2, fullbw/GC16, INIT. Then legacy full (5.2 s) and fast (5.0 s).
+- [ ] **Each mode on glass, by eye.** In particular DU, A2, DU4 and GL16/GLR16/GLD16 after a
+      power-off, which draw against a stored previous image the controller no longer has.
+- [ ] The same modes with a warm rail (`screen_timeout_seconds` > 0).
+- [ ] The timeout, temperature and error-code fixes on hardware; the boot screen on this image.
+
 ---
 
 ## `efr32bg22-slc` on OD58FFC4 — config-driven panel, flash store, actions (2026-11-06)

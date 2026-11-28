@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "boot_screen.h"
+#include "display_native.h"
 #include "display_service.h"
 #include "encryption_state.h"
 #include "od_boot_screen.h"
@@ -265,16 +266,19 @@ extern "C" bool od_drive_app_adopt(const od_color_geometry_t *frame, uint8_t pas
     return od_display_adopt_drive(frame, passes, compressed, tail);
 }
 
-/* The SHT40 when one is configured; otherwise no reading, which skips temp_policy. The die
- * sensor is not used: on this target it reads well above the glass. */
 /* The boot screen renders before BLE starts here: nothing else drives the panel. */
 extern "C" bool od_drive_app_panel_busy(void) { return false; }
 
+/* The SHT40 when one is configured; otherwise no reading, which skips temp_policy. On an IT8951,
+ * the temperature its refresh uses (0xB3's sensor flag and default). The die sensor is not used:
+ * on this target it reads well above the glass. */
 extern "C" int8_t od_drive_app_temp_c(void)
 {
     int t = 0;
+    const bool valid = native_drive_supported() ? native_drive_temp_c(&t)
+                                                : od_sensor_sht40_read_temp_c(&globalConfig, &t);
 
-    if (!od_sensor_sht40_read_temp_c(&globalConfig, &t) || t < -128 || t > 126) {
+    if (!valid || t < -128 || t > 126) {
         return OD_DRIVE_TEMP_UNKNOWN;
     }
     return (int8_t)t;

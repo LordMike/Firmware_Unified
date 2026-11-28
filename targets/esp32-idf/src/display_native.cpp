@@ -55,16 +55,25 @@ static void it8951_load(void) {
                         d.pixel_width, d.pixel_height, it8951_gray16(d));
 }
 
-static void it8951_update_temperature(void) {
+/* The SHT4x when 0xB3 says the board has one, else 0xB3's default; false when neither. */
+static bool it8951_temp_c(int *temp_c) {
     const struct od_controller_desc *c = od_controller_esp();
-    int temp_c = 0;
-    bool valid = (c->flags & OD_CTRL_FLAG_TEMP_SENSOR) != 0u &&
-                 od_sensor_sht40_read_temp_c(&globalConfig, &temp_c);
 
-    if (!valid && c->default_temp_c != OD_CTRL_TEMP_DEFAULT) {
-        temp_c = c->default_temp_c;
-        valid = true;
+    if ((c->flags & OD_CTRL_FLAG_TEMP_SENSOR) != 0u &&
+        od_sensor_sht40_read_temp_c(&globalConfig, temp_c)) {
+        return true;
     }
+    if (c->default_temp_c != OD_CTRL_TEMP_DEFAULT) {
+        *temp_c = c->default_temp_c;
+        return true;
+    }
+    return false;
+}
+
+static void it8951_update_temperature(void) {
+    int temp_c = 0;
+    const bool valid = it8951_temp_c(&temp_c);
+
     od_it8951_set_temperature(valid, temp_c);
 }
 
@@ -85,7 +94,7 @@ bool native_init_failed(void) {
 }
 
 void native_prepare_hardware(void) {
-    if (is_it8951()) { it8951_load(); od_it8951_prepare_hardware(); return; }
+    if (is_it8951()) { it8951_load(); return; }
 }
 
 void native_epaper_begin(void) {
@@ -104,7 +113,7 @@ bool native_wait_refresh(int timeout_sec) {
 }
 
 void native_sleep_after_refresh(void) {
-    if (is_it8951()) { od_it8951_sleep_after_refresh(); return; }
+    if (is_it8951()) { od_it8951_sleep(); return; }
     PARALLEL(fastepd_sleep_after_refresh());
 }
 
@@ -113,31 +122,29 @@ void native_boot_write_row(uint16_t y, const uint8_t *row, unsigned pitch) {
     PARALLEL(fastepd_boot_write_row(y, row, pitch));
 }
 
-void native_boot_skip_planes(void) {
-    if (is_it8951()) { od_it8951_boot_skip_planes(); return; }
-}
+void native_boot_skip_planes(void) {}
 
 void native_direct_write_reset(void) {
-    if (is_it8951()) { od_it8951_direct_write_reset(); return; }
+    if (is_it8951()) { (void)od_it8951_stream_begin(it8951_gray16(globalConfig.displays[0])); return; }
     PARALLEL(fastepd_direct_write_reset());
 }
 
 bool native_direct_write_chunk(const uint8_t *data, uint32_t len) {
-    if (is_it8951()) return od_it8951_direct_write_chunk(data, len);
+    if (is_it8951()) return od_it8951_stream_write(data, len);
     return PARALLEL_OR(fastepd_direct_write_chunk(data, len), false);
 }
 
 void native_direct_refresh(int refresh_mode) {
     if (is_it8951()) {
         it8951_update_temperature();
-        od_it8951_direct_refresh(refresh_mode);
+        od_it8951_refresh(refresh_mode == 1 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
         return;
     }
     PARALLEL(fastepd_direct_refresh(refresh_mode));
 }
 
 void native_direct_sleep(void) {
-    if (is_it8951()) { od_it8951_direct_sleep(); return; }
+    if (is_it8951()) { od_it8951_sleep(); return; }
     PARALLEL(fastepd_direct_sleep());
 }
 
@@ -147,21 +154,50 @@ void native_mark_hw_deinitialized(void) {
 }
 
 void native_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
-    if (is_it8951()) { od_it8951_partial_prepare(x, y, w, h); return; }
+    if (is_it8951()) return;
     PARALLEL(fastepd_partial_prepare(x, y, w, h));
 }
 
 bool native_partial_write_chunk(const uint8_t *data, uint32_t len) {
-    if (is_it8951()) return od_it8951_partial_write_chunk(data, len);
+    if (is_it8951()) return false;
     return PARALLEL_OR(fastepd_partial_write_chunk(data, len), false);
 }
 
 bool native_partial_refresh(int refresh_mode) {
-    if (is_it8951()) {
-        it8951_update_temperature();
-        return od_it8951_partial_refresh(refresh_mode);
-    }
+    if (is_it8951()) return false;
     return PARALLEL_OR(fastepd_partial_refresh(refresh_mode), false);
+}
+
+bool native_partial_supported(void) {
+    return !is_it8951();
+}
+
+bool native_drive_supported(void) {
+    return is_it8951();
+}
+
+bool native_drive_temp_c(int *temp_c) {
+    return is_it8951() && it8951_temp_c(temp_c);
+}
+
+bool native_drive_accepts(uint8_t color_scheme, uint8_t waveform) {
+    if (!is_it8951()) return false;
+    it8951_load();
+    if (color_scheme == OD_COLOR_SCHEME_GRAY16) return od_it8951_accepts(true, waveform);
+    if (color_scheme == OD_COLOR_SCHEME_MONO) return od_it8951_accepts(false, waveform);
+    return false;
+}
+
+bool native_drive_begin(uint8_t color_scheme) {
+    if (!is_it8951()) return false;
+    it8951_load();
+    return od_it8951_stream_begin(color_scheme == OD_COLOR_SCHEME_GRAY16);
+}
+
+void native_drive_refresh(uint8_t waveform) {
+    if (!is_it8951()) return;
+    it8951_update_temperature();
+    od_it8951_refresh(waveform);
 }
 
 } // extern "C"

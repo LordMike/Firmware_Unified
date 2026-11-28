@@ -46,6 +46,27 @@ void fake_esp32_reset(void)
     pins_init();
     fake_esp32_input_level = 1;
     fake_esp32_rx_word = 0u;
+    fake_esp32_log_clear();
+}
+
+void fake_esp32_log_clear(void)
+{
+    fake_esp32_bulk_bytes = 0u;
+    fake_esp32_word_count = 0u;
+}
+
+int fake_esp32_last_dpy_mode(void)
+{
+    const uint32_t n = fake_esp32_word_count < FAKE_ESP32_WORDS_MAX ? fake_esp32_word_count
+                                                                     : FAKE_ESP32_WORDS_MAX;
+    for (uint32_t i = n; i >= 12u; i--) {
+        const uint32_t k = i - 12u;
+
+        if (fake_esp32_words[k] == 0x6000u && fake_esp32_words[k + 1u] == 0x0034u) {
+            return fake_esp32_words[k + 11u];
+        }
+    }
+    return -1;
 }
 
 esp_err_t gpio_reset_pin(gpio_num_t pin) { (void)pin; return ESP_OK; }
@@ -80,9 +101,31 @@ esp_err_t spi_bus_add_device(spi_host_device_t h, const spi_device_interface_con
 }
 esp_err_t spi_bus_remove_device(spi_device_handle_t d) { (void)d; return ESP_OK; }
 
+uint32_t fake_esp32_bulk_bytes;
+uint8_t fake_esp32_bulk_first[FAKE_ESP32_BULK_KEEP];
+uint16_t fake_esp32_words[FAKE_ESP32_WORDS_MAX];
+uint32_t fake_esp32_word_count;
+
 esp_err_t spi_device_polling_transmit(spi_device_handle_t d, spi_transaction_t *t)
 {
     (void)d;
+    if ((t->flags & SPI_TRANS_USE_TXDATA) != 0u) {
+        if (fake_esp32_word_count < FAKE_ESP32_WORDS_MAX) {
+            fake_esp32_words[fake_esp32_word_count] =
+                (uint16_t)((t->tx_data[0] << 8) | t->tx_data[1]);
+        }
+        fake_esp32_word_count++;
+    } else if (t->tx_buffer != NULL) {
+        const uint8_t *b = (const uint8_t *)t->tx_buffer;
+        const uint32_t n = (uint32_t)(t->length / 8u);
+
+        for (uint32_t i = 0u; i < n; i++) {
+            if (fake_esp32_bulk_bytes + i < FAKE_ESP32_BULK_KEEP) {
+                fake_esp32_bulk_first[fake_esp32_bulk_bytes + i] = b[i];
+            }
+        }
+        fake_esp32_bulk_bytes += n;
+    }
     if ((t->flags & SPI_TRANS_USE_RXDATA) != 0u) {
         t->rx_data[0] = (uint8_t)(fake_esp32_rx_word >> 8);
         t->rx_data[1] = (uint8_t)fake_esp32_rx_word;

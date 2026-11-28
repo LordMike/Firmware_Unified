@@ -91,6 +91,15 @@ target_link_libraries(od_drive_cmd_test od_shared_silabs)
 target_compile_definitions(od_drive_cmd_test PRIVATE OD_CAP_SPI_RAW_GPIO=1)
 add_test(NAME drive_cmd COMMAND od_drive_cmd_test)
 
+# The same handler with OD_DRIVE_NATIVE (ESP32): drive modes on a built-in controller, plus every
+# case above with the native branch compiled in and the display not on one.
+add_executable(od_drive_cmd_native_test drive_cmd_test.c od_log_test_stub.c
+    ${OD_SHARED_CORE}/od_cmd_drive.c ${OD_SHARED_CORE}/od_cmd_spi_raw.c
+    ${OD_SHARED_CORE}/od_epd_cfg.c ${OD_SHARED_CORE}/od_epd.c ${OD_SHARED_CORE}/od_epd_lut.c ${OD_SHARED_CORE}/od_cfg_index.c)
+target_link_libraries(od_drive_cmd_native_test od_shared_silabs)
+target_compile_definitions(od_drive_cmd_native_test PRIVATE OD_CAP_SPI_RAW_GPIO=1 OD_DRIVE_NATIVE=1)
+add_test(NAME drive_cmd_native COMMAND od_drive_cmd_native_test)
+
 # CMD_READ_IDENT on the default profile: the 3.0 tail, fw_target, NEEDS_MIGRATION from the mode-0
 # rule, BUILTIN_DRIVER. od_shared is built without the cap, so the handler is compiled here with it.
 add_executable(od_ident_test ident_test.c od_log_test_stub.c

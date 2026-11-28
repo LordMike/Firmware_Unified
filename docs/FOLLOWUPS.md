@@ -1894,3 +1894,43 @@ part_stride 392, COLUMN_MAJOR; `status: untested`, as no unit is on the bench. W
   mid-row, so check that window first;
 - the `26` / `A6` planes bb_epaper zeroes are not written; the full (`22 F7`) and fast (`22 C7`)
   updates should not read them, but an artefact from stale RAM would point there.
+
+## IT8951 native drive modes — what the hosts and the protocol still need
+
+Firmware side: `od_cmd_drive.c` (`OD_DRIVE_NATIVE`) and `display_it8951.cpp`. On an IT8951 display,
+a `0xAE` with `seq_len` 0 and `passes` 1 is a native mode. `lut_slot[0]` is the controller's
+waveform number, which belongs to the panel's waveform file: 0 INIT, 1 DU, 2 GC16, 3 GL16, 4 GLR16,
+5 GLD16, 6 A2, 7 DU4 on the ED103TC2. `color_scheme` is MONO or GRAY16, or 0xFF to inherit it. Both
+markers are firmware-local and contradict the canonical `lut_slot` wording
+(`opendisplay_structs.h`, "references 0xAF"). Do not publish them if the config-driven route
+below is taken.
+
+- `../py-opendisplay`:
+  - pack each drive frame at the mode's own scheme. The single-pass path requires it to equal the
+    display's (`imaging.py`, prepare_multipass);
+  - stop the migration planner dropping `0xAE` from configs that carry an `0xB3`;
+  - presets naming the waveforms;
+  - fall back to a whole-frame DU/A2 mode when `0x0076` is refused (`partial_enabled` is false
+    on an IT8951).
+- `../opendisplay-protocol`, for the config-driven route:
+  - an IT8951 class and framing in `0xB3`: 16-bit preamble words with an HRDY wait instead of
+    D/C;
+  - a bounded wait-on-register escape (LUTAFSR == 0);
+  - a data-only scratch write, or the image-buffer address as a preset literal;
+  - a capability bit.
+  Each mode then becomes a short sequence carrying its own LD_IMG_AREA format and DPY_AREA mode
+  words. Mirroring and the 1-bit bit order move to the host through the `0x20` frame-layout
+  fields. That is the path that lets an nRF target drive this panel; it needs about 150 B of RAM
+  there, with BLE throughput as the limit.
+- Non-flashing waveforms (DU, A2, DU4, GL16/GLR16/GLD16) draw against the controller's stored
+  previous image, which is lost when the rail is cut (`screen_timeout_seconds` 0, or any AXP2101
+  board). The checklist § E1003 records the outcome on glass. If they ghost, either gate them on a
+  "controller state valid" flag, or keep the IT8951 in standby while fast modes are in use.
+- Warm rail only: the IT8951 can take a `0x0076` rectangle natively (LD_IMG_AREA and DPY_AREA take
+  x/y/w/h) with no device framebuffer. This is not done, because the host cannot tell whether the
+  rail stayed up.
+- The parallel FastEPD panels (Inkplate 5 V2, Inkplate 10, M5PaperS3) are not portable to nRF.
+  The MCU is their timing controller, so it needs the image locally (FastEPD allocates
+  w*h/2 + w*h/4), and the nRF52/nRF54 parts have no parallel bus peripheral. On ESP32 their
+  description can move to `0xB3`/`0xAF` while the drive engine stays in the target. A new nRF
+  design should use an IT8951-class controller.

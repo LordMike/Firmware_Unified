@@ -1420,7 +1420,6 @@ target_include_directories(od_esp32_it8951_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/fake_esp32
     ../../targets/esp32-idf/src
     ../../shared/core)
-target_compile_definitions(od_esp32_it8951_test PRIVATE OPENDISPLAY_FASTEPD=1)
 target_compile_options(od_esp32_it8951_test PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 add_test(NAME esp32_it8951 COMMAND od_esp32_it8951_test)

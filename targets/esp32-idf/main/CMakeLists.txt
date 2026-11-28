@@ -329,6 +329,8 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     OD_CAP_NFC=0
     # 0x0085 and 0x0084 run on od_epd (src/od_display_esp.cpp); SPI panels only.
     OD_CAP_DRIVE_WRITE=1
+    # A display on the IT8951 takes drive modes too: each names a controller waveform.
+    OD_DRIVE_NATIVE=1
     OD_CAP_SPI_RAW=1
     OD_CAP_READ_IDENT=1
     # 0xB2 action table without an image store: DISPLAY_SLOT entries load as inactive.

@@ -23,6 +23,18 @@ extern int fake_esp32_input_level;
 /* Last level written per pin (-1 never written). */
 int fake_esp32_pin_level(int pin);
 
+/* SPI log since the last reset / log_clear: bulk (pixel) bytes, the first of them, and every
+ * 16-bit command/data word. */
+#define FAKE_ESP32_BULK_KEEP 64u
+#define FAKE_ESP32_WORDS_MAX 4096u
+extern uint32_t fake_esp32_bulk_bytes;
+extern uint8_t fake_esp32_bulk_first[FAKE_ESP32_BULK_KEEP];
+extern uint16_t fake_esp32_words[FAKE_ESP32_WORDS_MAX];
+extern uint32_t fake_esp32_word_count;
+void fake_esp32_log_clear(void);
+/* The mode word of the last DPY_AREA (0x0034) sent, or -1. */
+int fake_esp32_last_dpy_mode(void);
+
 /* Allocations: each block carries guard bytes after its requested size. */
 size_t fake_esp32_live_blocks(void);
 bool fake_esp32_guards_intact(void);

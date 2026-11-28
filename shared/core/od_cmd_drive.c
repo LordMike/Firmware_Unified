@@ -4,9 +4,12 @@
  * This selects the mode, applies its temp_policy and brings the panel up for pass 0; the shared
  * transfer layer then carries DATA (0x0071) and END (0x0072). Wire behaviour matches
  * targets/efr32bg22-slc/od_cmd_drive.c, which keeps its own copy over its own panel adapter.
+ * With OD_DRIVE_NATIVE, a display on a built-in controller driver takes the native branch
+ * instead: its modes name a controller waveform (od_drive_app.h), not a sequence.
  */
 #include "od_cmd_app.h"
 
+#include "od_cfg_index.h"
 #include "od_color.h"
 #include "od_drive_app.h"
 #include "od_epd.h"
@@ -41,11 +44,126 @@ static uint8_t pass_error(int rc)
          : rc == OD_EPD_RC_BUSY ? OD_ERR_DRIVE_PANEL_BUSY : OD_ERR_DRIVE_NO_CONFIG;
 }
 
+#if OD_DRIVE_NATIVE
+/* 0xAE head offsets (struct DisplayModeHead). */
+#define NATIVE_OFF_SCHEME  14u
+#define NATIVE_OFF_PASSES  15u
+#define NATIVE_OFF_TMIN    16u
+#define NATIVE_OFF_SLOT    19u
+#define NATIVE_OFF_SEQLEN  35u
+#define NATIVE_HEAD        37u
+OD_STATIC_ASSERT(sizeof(struct DisplayModeHead) == NATIVE_HEAD, "0xAE head size");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, color_scheme) == NATIVE_OFF_SCHEME, "0xAE scheme");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, lut_slot) == NATIVE_OFF_SLOT, "0xAE lut_slot");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, seq_len) == NATIVE_OFF_SEQLEN, "0xAE seq_len");
+
+typedef struct {
+    uint8_t color_scheme;
+    uint8_t waveform;
+    int8_t  temp_min_c;
+    int8_t  temp_max_c;
+    uint8_t temp_policy;
+} native_mode_t;
+
+/* The first 0xAE of `instance` with this mode_index, as a native mode: one pass, no sequence.
+ * BAD_MODE when there is none; SEQ_UNSUPPORTED when it carries a sequence, which a built-in
+ * controller does not run. */
+static uint8_t native_mode(uint8_t instance, uint8_t mode, native_mode_t *out)
+{
+    for (int i = 0; i < od_cfg_index_count(); i++) {
+        const od_cfg_entry_t *e = od_cfg_index_entry(i);
+        uint8_t h[NATIVE_HEAD];
+
+        if (e == NULL || e->type != OD_PKT_DISPLAY_MODE || e->instance != instance ||
+            e->sub != mode) {
+            continue;
+        }
+        if (e->len < NATIVE_HEAD || od_cfg_read(e, 0u, h, sizeof h) != sizeof h ||
+            h[NATIVE_OFF_PASSES] != 1u ||
+            (h[NATIVE_OFF_SEQLEN] | h[NATIVE_OFF_SEQLEN + 1u]) != 0u) {
+            return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
+        }
+        out->color_scheme = h[NATIVE_OFF_SCHEME];
+        out->temp_min_c = (int8_t)h[NATIVE_OFF_TMIN];
+        out->temp_max_c = (int8_t)h[NATIVE_OFF_TMIN + 1u];
+        out->temp_policy = h[NATIVE_OFF_TMIN + 2u];
+        out->waveform = h[NATIVE_OFF_SLOT];
+        return 0u;
+    }
+    return OD_ERR_DRIVE_BAD_MODE;
+}
+
+/* min == max == 0 is the zero-filled "no window declared". */
+static bool native_temp_ok(const native_mode_t *m, int8_t t)
+{
+    return t == OD_DRIVE_TEMP_UNKNOWN || (m->temp_min_c == 0 && m->temp_max_c == 0) ||
+           (t >= m->temp_min_c && t <= m->temp_max_c);
+}
+
+/* temp_policy as od_epd_cfg_select_policy() applies it to sequence modes. */
+static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16_t inline_len,
+                            uint8_t *mode, uint8_t *passes, int8_t *temp_c,
+                            od_color_geometry_t *geom)
+{
+    native_mode_t m;
+    uint8_t scheme;
+    uint8_t rc;
+
+    if ((flags & DRIVE_WRITE_FLAG_PIPELINED) != 0u || inline_len != 0u) {
+        return OD_ERR_DRIVE_UNSUPPORTED;
+    }
+    od_xfer_replace_active();
+    od_drive_app_abort();
+    if (od_cfg_index_build() < 0) {
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    rc = native_mode(d->instance_number, *mode, &m);
+    if (rc != 0u) {
+        return rc;
+    }
+    *temp_c = od_drive_app_temp_c();
+    if (!native_temp_ok(&m, *temp_c)) {
+        if (m.temp_policy == OD_DRIVE_TEMP_REJECT) {
+            return OD_ERR_DRIVE_TEMP_RANGE;
+        }
+        if (m.temp_policy == OD_DRIVE_TEMP_SUBSTITUTE) {
+            if (*mode == 0u || native_mode(d->instance_number, 0u, &m) != 0u ||
+                !native_temp_ok(&m, *temp_c)) {
+                return OD_ERR_DRIVE_TEMP_RANGE;
+            }
+            *mode = 0u;
+        }
+    }
+    scheme = m.color_scheme == 0xFFu ? d->color_scheme : m.color_scheme;
+    if (!od_drive_app_native_accepts(scheme, m.waveform)) {
+        return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
+    }
+    if (od_color_display_geometry(d, scheme, geom) != OD_COLOR_OK) {
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    if (!od_drive_app_native_adopt(geom, scheme, m.waveform)) {
+        od_drive_app_abort();
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    *passes = 1u;
+    return 0u;
+}
+#endif
+
 static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od_span_t tail,
                            uint8_t *passes, int8_t *temp_c, od_color_geometry_t *geom)
 {
     const struct DisplayConfig *d = od_drive_app_display();
     od_epd_cfg_mode_t hdr;
+
+#if OD_DRIVE_NATIVE
+    if (d != NULL && od_drive_app_native()) {
+        if (od_drive_app_panel_busy()) {
+            return OD_ERR_DRIVE_PANEL_BUSY;
+        }
+        return native_begin(d, flags, inline_len, mode, passes, temp_c, geom);
+    }
+#endif
 
     /* The windowed path is not implemented for a config-declared mode. */
     if ((flags & DRIVE_WRITE_FLAG_PIPELINED) != 0u) {

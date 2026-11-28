@@ -31,6 +31,7 @@
 #include "od_xfer.h"
 #include "od_xfer_app.h"
 #include "od_display.h"
+#include "od_drive_app.h"
 #include "od_controller_esp.h"
 #include "od_display_esp.h"
 #include "od_epd_esp.h"
@@ -1070,6 +1071,7 @@ enum NativeXferMode : uint8_t {
     NATIVE_XFER_IDLE = 0,
     NATIVE_XFER_FULL,
     NATIVE_XFER_PARTIAL,
+    NATIVE_XFER_DRIVE,     /* CMD_DRIVE_WRITE_START: one whole frame, drawn with `waveform` */
 };
 
 struct NativeXferState {
@@ -1079,6 +1081,7 @@ struct NativeXferState {
     uint16_t y;
     uint16_t width;
     uint16_t height;
+    uint8_t waveform;
 };
 
 static NativeXferState nativeXfer = {};
@@ -1134,7 +1137,7 @@ extern "C" bool od_xfer_app_panel_info(od_xfer_panel_info_t *out) {
     if (displayUsesNativeDriver()) {
         if (d.color_scheme == OD_COLOR_SCHEME_GRAY8) return false;
         if (nativeGeometry(d, &out->geometry) != OD_COLOR_OK) return false;
-        out->partial_enabled = true;
+        out->partial_enabled = native_partial_supported();
         return true;
     }
     out->needs_migration = od_display_needs_migration();
@@ -1205,6 +1208,32 @@ extern "C" bool od_xfer_app_begin_partial(uint16_t x, uint16_t y, uint16_t width
                           "partial upload");
 }
 
+extern "C" bool od_drive_app_native(void) {
+    return native_drive_supported();
+}
+
+extern "C" bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t waveform) {
+    return native_drive_accepts(color_scheme, waveform);
+}
+
+extern "C" bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
+                                          uint8_t waveform) {
+    if (frame == nullptr || frame->total_bytes == 0u) return false;
+    touchSuspendForUpload();
+    nativeXfer.mode = NATIVE_XFER_DRIVE;
+    nativeXfer.total_bytes = frame->total_bytes;
+    nativeXfer.waveform = waveform;
+    displayRailAcquire();
+    if (!native_drive_begin(color_scheme) || native_init_failed()) {
+        od_log_error("display: drive frame refused, built-in driver not ready");
+        memset(&nativeXfer, 0, sizeof(nativeXfer));
+        displayRailRelease(false);
+        touchResumeAfterUpload();
+        return false;
+    }
+    return true;
+}
+
 extern "C" uint32_t od_xfer_app_write(uint32_t streamOffset, od_span_t data) {
     if (!od_span_valid(data) || data.n == 0u || data.n > UINT32_MAX) return 0u;
     if (nativeXfer.mode != NATIVE_XFER_IDLE) {
@@ -1212,7 +1241,7 @@ extern "C" uint32_t od_xfer_app_write(uint32_t streamOffset, od_span_t data) {
             data.n > nativeXfer.total_bytes - streamOffset) {
             return 0u;
         }
-        if (nativeXfer.mode == NATIVE_XFER_FULL) {
+        if (nativeXfer.mode == NATIVE_XFER_FULL || nativeXfer.mode == NATIVE_XFER_DRIVE) {
             return native_direct_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
         }
         return native_partial_write_chunk(data.p, (uint32_t)data.n) ? (uint32_t)data.n : 0u;
@@ -1254,6 +1283,10 @@ static bool nativeRefresh(uint8_t mode) {
         od_log_info("EPD refresh: PARTIAL (rect %u,%u %ux%u)", nativeXfer.x, nativeXfer.y,
                     nativeXfer.width, nativeXfer.height);
         ok = native_partial_refresh(mode);
+    } else if (nativeXfer.mode == NATIVE_XFER_DRIVE) {
+        od_log_info("EPD refresh: drive, waveform %u", (unsigned)nativeXfer.waveform);
+        native_drive_refresh(nativeXfer.waveform);
+        ok = native_wait_refresh(60);
     } else {
         od_log_info("EPD refresh: %s (mode=%u)", mode == 1u ? "FAST" : "FULL",
                     (unsigned)mode);

@@ -44,6 +44,25 @@ bool od_drive_app_adopt(const od_color_geometry_t *frame, uint8_t passes, bool c
 /* Glass temperature estimate in whole degrees C, or OD_DRIVE_TEMP_UNKNOWN. */
 int8_t od_drive_app_temp_c(void);
 
+/* Built-in controller drivers (0xB3). Where a target sets OD_DRIVE_NATIVE=1 and display 0 is on
+ * one, a drive mode does not carry a sequence: its 0xAE has seq_len 0, passes 1, and lut_slot[0]
+ * names a waveform the controller holds (IT8951: 0 INIT, 1 DU, 2 GC16, 3 GL16, 4 GLR16, 5 GLD16,
+ * 6 A2, 7 DU4). The mode's color_scheme (or the display's, for 0xFF) sets the frame's depth, so
+ * one config serves 1-bit and 16-gray modes. */
+#ifndef OD_DRIVE_NATIVE
+#define OD_DRIVE_NATIVE 0
+#endif
+#if OD_DRIVE_NATIVE
+/* Display 0 is on a built-in controller driver. */
+bool od_drive_app_native(void);
+/* Whether the controller can draw a frame of this scheme with this waveform. */
+bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t waveform);
+/* Panel up and the transfer state taken over for one frame of `frame`, drawn with `waveform` at
+ * END. False leaves the panel down. */
+bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
+                               uint8_t waveform);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

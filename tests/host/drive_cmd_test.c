@@ -102,6 +102,27 @@ int8_t od_drive_app_temp_c(void) { return g_temp; }
 static bool g_panel_busy;
 bool od_drive_app_panel_busy(void) { return g_panel_busy; }
 
+#if OD_DRIVE_NATIVE
+/* A built-in controller (0xB3): it draws MONO and GRAY16 with waveforms 0..7. */
+static bool g_native;
+static unsigned g_native_adopts;
+static uint8_t g_native_scheme = 0xEEu, g_native_wave = 0xEEu;
+static uint32_t g_native_bytes;
+bool od_drive_app_native(void) { return g_native; }
+bool od_drive_app_native_accepts(uint8_t scheme, uint8_t waveform)
+{
+    return (scheme == OD_COLOR_SCHEME_MONO || scheme == OD_COLOR_SCHEME_GRAY16) && waveform <= 7u;
+}
+bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t waveform)
+{
+    g_native_adopts++;
+    g_native_scheme = scheme;
+    g_native_wave = waveform;
+    g_native_bytes = frame->total_bytes;
+    return true;
+}
+#endif
+
 /* od_xfer's target seam: DATA lands in the drive stream, as on Nordic. */
 void od_inflate_app_reset(uint32_t expected) { od_zlib_stream_reset(expected); }
 od_zlib_status_t od_inflate_app_push(od_span_t input, bool final)
@@ -710,8 +731,111 @@ static void test_start_etag(void)
     }
 }
 
+#if OD_DRIVE_NATIVE
+/* 16x4 MONO display 0 on a built-in controller: no 0xB1, modes with no sequence whose
+ * lut_slot[0] is the waveform. 0 "gc16" (inherit, wave 2), 1 "gray" (GRAY16, wave 3),
+ * 2 "warm" (wave 1, [25..30] SUBSTITUTE), 3 "seq" (carries a sequence), 4 "bwr" (BWR),
+ * 5 "wave9" (waveform 9). */
+static void store_native_cfg(void)
+{
+    const struct { const char *name; uint8_t scheme, wave; int8_t lo, hi; uint8_t pol; uint8_t seq; }
+    m[] = {
+        { "gc16", 0xFFu, 2u, 0, 0, 0, 0u },
+        { "gray", OD_COLOR_SCHEME_GRAY16, 3u, 0, 0, 0, 0u },
+        { "warm", 0xFFu, 1u, 25, 30, OD_DRIVE_TEMP_SUBSTITUTE, 0u },
+        { "seq", 0xFFu, 1u, 0, 0, 0, 3u },
+        { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u },
+        { "wave9", 0xFFu, 9u, 0, 0, 0, 0u },
+    };
+    fx_cfg_t c;
+
+    g_disp = fx_display(0u, 16u, 4u, 0u);
+    fx_cfg_begin(&c, 1u);
+    fx_cfg_legacy_head(&c, &g_disp);
+    for (uint8_t i = 0; i < 6u; i++) {
+        memset(g_b, 0, 40u);
+        g_b[1] = i;
+        strncpy((char *)&g_b[2], m[i].name, 12u);
+        g_b[14] = m[i].scheme;
+        g_b[15] = 1u;
+        g_b[16] = (uint8_t)m[i].lo;
+        g_b[17] = (uint8_t)m[i].hi;
+        g_b[18] = m[i].pol;
+        memset(&g_b[19], 0xFF, 8u);
+        g_b[19] = m[i].wave;
+        g_b[35] = m[i].seq;
+        fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, 37u + m[i].seq);
+    }
+    fx_cfg_finish(&c);
+    fx_cfg_store(&c);
+}
+
+static void test_native(void)
+{
+    store_native_cfg();
+    g_native = true;
+    g_temp = OD_DRIVE_TEMP_UNKNOWN;
+
+    CASE("native: mode 0 inherits MONO, waveform 2, one 8-byte frame, panel never touched");
+    {
+        const uint8_t b[5] = { 0, 0, 0, 0, 0 };
+        const uint8_t ack[5] = { RESP_ACK, RESP_DRIVE_WRITE_START, 0u, 1u, 0x7Fu };
+        const unsigned ups = g_ups;
+        CHECK(start(b, 5u) == OD_CMD_OK && reply_is(ack, 5u));
+        CHECK(g_native_scheme == OD_COLOR_SCHEME_MONO && g_native_wave == 2u);
+        CHECK(g_native_bytes == 8u && od_xfer_active());
+        CHECK(g_ups == ups && fx_cmd_count == 0u);
+    }
+    CASE("native: a GRAY16 mode on a MONO config is a 32-byte frame");
+    {
+        const uint8_t b[5] = { 1, 0, 0, 0, 0 };
+        CHECK(start(b, 5u) == OD_CMD_OK);
+        CHECK(g_native_scheme == OD_COLOR_SCHEME_GRAY16 && g_native_wave == 3u);
+        CHECK(g_native_bytes == 32u);
+    }
+    CASE("native: out of window with SUBSTITUTE runs mode 0 and says so");
+    {
+        const uint8_t b[5] = { 2, 0, 0, 0, 0 };
+        const uint8_t ack[5] = { RESP_ACK, RESP_DRIVE_WRITE_START, 0u, 1u, 20u };
+        g_temp = 20;
+        CHECK(start(b, 5u) == OD_CMD_OK && reply_is(ack, 5u));
+        CHECK(g_native_wave == 2u);
+        g_temp = 27;
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 1u);
+        g_temp = OD_DRIVE_TEMP_UNKNOWN;
+    }
+    CASE("native: a mode with a sequence is SEQ_UNSUPPORTED, an unknown mode BAD_MODE");
+    {
+        const uint8_t b3[5] = { 3, 0, 0, 0, 0 };
+        const uint8_t b9[5] = { 9, 0, 0, 0, 0 };
+        const unsigned adopts = g_native_adopts;
+        CHECK(start(b3, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 3u)));
+        CHECK(start(b9, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_MODE, 9u)));
+        CHECK(g_native_adopts == adopts);
+    }
+    CASE("native: a scheme or waveform the controller lacks: SEQ_UNSUPPORTED");
+    {
+        const uint8_t b4[5] = { 4, 0, 0, 0, 0 };
+        const uint8_t b5[5] = { 5, 0, 0, 0, 0 };
+        CHECK(start(b4, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 4u)));
+        CHECK(start(b5, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 5u)));
+    }
+    CASE("native: INLINE_LUT is UNSUPPORTED");
+    {
+        const uint8_t b[5] = { 0, 0, DRIVE_WRITE_FLAG_INLINE_LUT, 4, 0 };
+        CHECK(start(b, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 0u)));
+    }
+    od_drive_app_abort();
+    od_xfer_reset();
+    g_native = false;
+}
+#endif
+
 int main(void)
 {
+#if OD_DRIVE_NATIVE
+    test_native();
+#endif
     test_start_args();
     test_start_temperature();
     test_start_panel_failures();
@@ -719,5 +843,9 @@ int main(void)
     test_start_etag();
     test_spi_raw();
     printf("drive_cmd: %u known bugs\n", fx_xfail_count);
+#if OD_DRIVE_NATIVE
+    return OD_CHECK_REPORT_NONEMPTY("drive_cmd_native", 60);
+#else
     return OD_CHECK_REPORT_NONEMPTY("drive_cmd", 60);
+#endif
 }
