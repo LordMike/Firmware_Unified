@@ -1,0 +1,13 @@
+index: 1
+name: "1.54\" Monochrome (200×200)"
+connector_pins: [24]
+panel_ic_type_2x: 26
+drive: "0x001A"
+display:
+  pixel_width: 200
+  pixel_height: 200
+  active_width_mm: 27
+  active_height_mm: 27
+  partial_update_support: 1
+  color_scheme: 0
+  full_update_mC: 0

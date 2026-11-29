@@ -54,6 +54,8 @@ shared/          target-agnostic. MUST NOT include any vendor SDK header.
 targets/         one directory per target: chip drivers + build system + HAL implementation
 third_party/     vendored libraries: FastEPD (ESP32), the QR encoder, the boot logo; bb_epaper (host harness only)
 tools/           protocol-header sync, provisioning, device CLI
+panels/          panel drive data: the drive presets hosts write to a display
+presets/         simple-config presets (board, display, power) and waveform table tools
 docs/            architecture and migration notes
 ```
 
@@ -62,6 +64,11 @@ and include vendor headers, so they can never satisfy the `shared/` rule. No fir
 compiles `bb_epaper`: every panel is driven from the config's drive packets (`shared/core/od_epd.c`).
 It stays vendored for the host panel-data harness (`tests/panels/`), which checks the drive
 presets against its recorded streams.
+
+**Adding a device or display:** new devices and presets go in `presets/simple_config/` here
+(steps in [presets/simple_config/README.md](presets/simple_config/README.md)), with any new
+panel's drive data in `panels/`. The website and other hosts read the generated file and keep
+no copy.
 
 ## Targets
 

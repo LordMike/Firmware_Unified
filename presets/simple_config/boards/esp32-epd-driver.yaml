@@ -1,0 +1,33 @@
+index: 25
+name: "Waveshare E-Paper ESP32 Driver Board"
+target: "esp32"
+connector_pins: [24]
+defaults:
+  power: "usb"
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-N4_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 9
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 0x02
+  board_type: 0x01
+  board_revision: 0x01
+display:
+  reset_pin: 0x1a
+  busy_pin: 0x19
+  dc_pin: 0x1b
+  cs_pin: 0x0f
+  data_pin: 0x0e
+  clk_pin: 0x0d
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 0

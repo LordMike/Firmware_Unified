@@ -1,4 +1,10 @@
-# presets/tools -- waveform table tools
+# presets/tools -- simple-config generator and waveform table tools
+
+`odcfg.py` (config packet layouts from `shared/protocol/opendisplay_structs.h`, and the
+encoder) and `gen_simple_config.py` (`presets/simple_config/` -> 
+`presets/generated/simple_config_presets.json`) are described in
+[../simple_config/README.md](../simple_config/README.md). The rest of this file covers the
+waveform table tools.
 
 Offline Python tools for the waveform tables a 0xAF `display_lut` slot carries: decode, encode,
 compute the charge a table leaves on the ink, and lint it before it reaches a panel.

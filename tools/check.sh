@@ -1595,6 +1595,17 @@ else
     skip "presets tools: waveform table lint" "python3 not installed"
 fi
 
+# presets/simple_config: presets/generated/simple_config_presets.json is current, ids and
+# indexes match the registry, every on-glass panel has a display preset, and every compatible
+# board x display x power config parses and binds through od_config/od_epd_cfg built with each
+# target profile and fits that target's config cap.
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then
+    check "presets: simple-config presets vs od_config" \
+        env OD_PRESETS_BUILD="$BUILD_ROOT/presets" python3 tests/presets/test_simple_config.py
+else
+    skip "presets: simple-config presets vs od_config" "python3 with PyYAML not installed"
+fi
+
 # ======================================================================================= esp32 ==
 # THE SHIM IS GONE, and this is what keeps it gone. It replaces compat/ratchet.sh, whose metric
 # was "how many files INCLUDE a shim header" -- a count that reached 0 while three call sites

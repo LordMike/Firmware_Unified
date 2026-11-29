@@ -1,0 +1,14 @@
+index: 6
+name: "2.66\" BWRY (184×360)"
+connector_pins: [24]
+panel_ic_type_2x: 28
+drive: "0x001C"
+display:
+  pixel_width: 0xb8
+  pixel_height: 0x168
+  active_width_mm: 0x17
+  active_height_mm: 0x3d
+  partial_update_support: 0
+  color_scheme: 3
+  full_update_mC: 140
+  rotation: 0

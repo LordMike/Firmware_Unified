@@ -1,0 +1,13 @@
+index: 13
+name: "5.83\" Monochrome (648×480)"
+connector_pins: [24]
+panel_ic_type_2x: 31
+drive: "0x001F"
+display:
+  pixel_width: 648
+  pixel_height: 480
+  active_width_mm: 119
+  active_height_mm: 88
+  partial_update_support: 1
+  color_scheme: 0
+  full_update_mC: 27
