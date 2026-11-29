@@ -108,6 +108,8 @@ go-ahead.
 ## Open questions
 
 1. Does any BWR/BWY preset's controller have a true partial window (AREA), or is FAST B/W-only the
-   only partial they get?
+   only partial they get? The 2.9in BWRY JD controller does: its `0x83` window limits the refresh
+   to the window for the stock colour waveform and the `partial_bw` table (checklist § EFR32BG22
+   drive-mode rectangles). Other BWR/BWY/BWRY controllers are open.
 2. How the device knows the colour RAM is stale after a B/W FAST on BWR — or leave it to the host.
 3. Distinct error codes for rectangle bounds/alignment.
