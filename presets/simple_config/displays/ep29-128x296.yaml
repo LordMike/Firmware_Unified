@@ -1,0 +1,13 @@
+index: 7
+name: "2.9\" Flexible Monochrome (296×128)"
+connector_pins: [24]
+panel_ic_type_2x: 23
+drive: "0x0017"
+display:
+  pixel_width: 0x80
+  pixel_height: 0x128
+  active_width_mm: 29
+  active_height_mm: 67
+  partial_update_support: 1
+  color_scheme: 0
+  full_update_mC: 15

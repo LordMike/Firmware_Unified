@@ -1,0 +1,39 @@
+index: 15
+name: "M3 Lite NRF52811"
+target: "nrf52811"
+connector_pins: [124]
+supports_encryption: false
+install:
+  firmwareLetter: "N"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_NRF"
+  type: "nrf52811"
+system_config:
+  ic_type: 5
+  communication_modes: 0x01
+  device_flags: 0x01
+  pwr_pin: 0x07
+manufacturer_data:
+  manufacturer_id: 3
+  board_type: 0
+  board_revision: 0x01
+display:
+  reset_pin: 0x04
+  busy_pin: 0x03
+  dc_pin: 0x05
+  cs_pin: 0x06
+  data_pin: 0x14
+  clk_pin: 0x13
+  transmission_modes: 8
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 0x00
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 0x10
+    led_2_g: 0x11
+    led_3_b: 0x12
+    led_4: 0xff
+    led_flags: 0x07

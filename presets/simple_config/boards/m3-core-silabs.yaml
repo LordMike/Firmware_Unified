@@ -1,0 +1,83 @@
+index: 17
+name: "M3 Core (EFR32BG22)"
+target: "bg22"
+connector_pins: [24]
+install:
+  firmwareLetter: "S"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Silabs"
+  type: "silabs_bg22"
+system_config:
+  ic_type: 6
+  communication_modes: 0x01
+  device_flags: 0x03
+  pwr_pin: 0x00
+  pwr_pin_2: 0x00
+  pwr_pin_3: 0x00
+manufacturer_data:
+  manufacturer_id: 3
+  board_type: 3
+  board_revision: 0x01
+display:
+  reset_pin: 0x07
+  busy_pin: 0x08
+  dc_pin: 0x06
+  cs_pin: 0x10
+  data_pin: 0x03
+  clk_pin: 0x04
+  transmission_modes: 9
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 20
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 0x25
+    led_2_g: 0x26
+    led_3_b: 0x27
+    led_4: 0xff
+    led_flags: 0x07
+data_bus:
+  - instance_number: 0x00
+    bus_type: 1
+    pin_1: 0x31
+    pin_2: 0x33
+    pin_3: 0x00
+    pin_4: 0x00
+    pin_5: 0x00
+    pin_6: 0x00
+    pin_7: 0x00
+    bus_speed_hz: 0x61a80
+    bus_flags: 0x00
+    pullups: 0x00
+    pulldowns: 0x00
+nfc_config:
+  - instance_number: 0x00
+    nfc_ic_type: 1
+    bus_instance: 0x00
+    flags: 0x01
+    field_detect_pin: 0x32
+    field_detect_mode: 2
+    field_detect_active: 1
+    field_detect_debounce_ms: 0x00
+    power_pin: 0x30
+    power_active: 1
+    power_on_delay_ms: 0x28
+    power_off_delay_ms: 0x00
+    adv_button_byte_index: 1
+    adv_button_button_id: 0x07
+flash_config:  # reserved[0..2] = miso_pin, wp_pin, hold_pin (read by the firmware)
+  - instance_number: 0x00
+    flash_ic_type: 0
+    bus_instance: 0x00
+    flags: 0x01
+    mosi_pin: 0x21
+    sck_pin: 0x22
+    cs_pin: 0x23
+    power_pin: 0xff
+    power_active: 0x01
+    power_on_delay_ms: 0x00
+    power_off_delay_ms: 0x00
+    mode: 0x00
+    reserved: [0x20, 0xff, 0xff]

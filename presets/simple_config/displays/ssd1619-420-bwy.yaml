@@ -1,0 +1,12 @@
+index: 50
+name: "SSD1619 4.2\" B/W/Y"
+connector_pins: [124]
+drive: "0xE020"
+display:
+  pixel_width: 400
+  pixel_height: 300
+  active_width_mm: 85
+  active_height_mm: 64
+  partial_update_support: 0
+  color_scheme: 2
+  full_update_mC: 0

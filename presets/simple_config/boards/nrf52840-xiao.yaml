@@ -1,0 +1,38 @@
+index: 9
+name: "Seeed XIAO ePaper Breakout NRF52840"
+target: "nrf52840"
+connector_pins: [24]
+install:
+  type: "nrf52840"
+  downloadFile: "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 1
+  communication_modes: 0x01
+  device_flags: 0x01
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 5
+  board_revision: 1
+display:
+  reset_pin: 0x02
+  busy_pin: 0x05
+  dc_pin: 0x1d
+  cs_pin: 0x03
+  data_pin: 0x2f
+  clk_pin: 0x2d
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 0x1a
+    led_2_g: 0x1e
+    led_3_b: 0x06
+    led_4: 0x00
+    led_flags: 0x00

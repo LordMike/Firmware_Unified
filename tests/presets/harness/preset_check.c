@@ -1,0 +1,79 @@
+/* preset_check -- a composed simple-config blob through the firmware's own config path.
+ *
+ * Reads records from stdin: [u32 LE length][blob]. For each one: the blob is stored as the
+ * config record (drive_fixture's NVS), parsed with od_config_parse(), and display 0 is bound
+ * with od_epd_cfg_load() and every mode selected. One line per record on stdout:
+ *
+ *   <n> parse=<rc> loaded=<0|1> stored=<k> full=<k> notbuilt=<k> unknown=<id> len=<B> cap=<B>
+ *       displays=<k> drive=<0|1> load=<0|1> modes=<k> selected=<k>
+ *
+ * Built once per target profile (the -D set of shared/profiles.cmake or the target's own build
+ * file), so the cap, the instance caps, the packets a build carries and the od_epd limits are the
+ * ones that target runs. The Python side decides what each field must be.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "drive_fixture.h"
+
+#include "od_cfg_index.h"
+#include "od_config.h"
+#include "od_config_asm.h"
+#include "od_epd_cfg.h"
+
+void _od_log(int level, const char *fmt, ...) { (void)level; (void)fmt; }
+void od_config_log_dump(const struct od_config *cfg) { (void)cfg; }
+
+static uint8_t g_blob[65536];
+
+static bool read_exact(void *p, size_t n) { return fread(p, 1, n, stdin) == n; }
+
+int main(void)
+{
+    static struct od_config cfg;
+    unsigned n = 0;
+    uint8_t lenb[4];
+
+    while (read_exact(lenb, 4)) {
+        uint32_t len = (uint32_t)lenb[0] | ((uint32_t)lenb[1] << 8) | ((uint32_t)lenb[2] << 16) |
+                       ((uint32_t)lenb[3] << 24);
+        if (len > sizeof g_blob || !read_exact(g_blob, len)) {
+            fprintf(stderr, "record %u: bad length %u\n", n, (unsigned)len);
+            return 2;
+        }
+        struct od_config_report rep;
+        memset(&rep, 0, sizeof rep);
+        od_span_t blob = { g_blob, len };
+        enum od_config_tlv_result rc = od_config_parse(&cfg, blob, &rep);
+
+        int drive = 0, load = 0, modes = 0, selected = 0;
+        if (len <= OD_CONFIG_MAX_SIZE) {
+            fx_store_payload(g_blob, len);
+            if (rc == OD_CFG_TLV_OK && cfg.display_count > 0) {
+                drive = od_epd_cfg_has_drive_data(&cfg.displays[0]) ? 1 : 0;
+                if (drive) {
+                    fx_bus_clear();
+                    load = od_epd_cfg_load(&cfg.displays[0], &FX_BUS) ? 1 : 0;
+                    if (load) {
+                        modes = od_epd_cfg_mode_count();
+                        for (int m = 0; m < modes; m++) {
+                            od_epd_cfg_mode_t sel;
+                            if (od_epd_cfg_select((uint8_t)m, &sel)) {
+                                selected++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        printf("%u parse=%d loaded=%d stored=%u full=%u notbuilt=%u unknown=%u len=%u cap=%u "
+               "displays=%u drive=%d load=%d modes=%d selected=%d\n",
+               n, (int)rc, cfg.loaded ? 1 : 0, rep.stored, rep.dropped_full,
+               rep.dropped_not_built, rep.unknown_id, (unsigned)len, (unsigned)OD_CONFIG_MAX_SIZE,
+               cfg.display_count, drive, load, modes, selected);
+        n++;
+    }
+    return 0;
+}

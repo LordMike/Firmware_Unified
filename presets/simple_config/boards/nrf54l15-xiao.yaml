@@ -1,0 +1,38 @@
+index: 28
+name: "Seeed XIAO ePaper Breakout — nRF54L15"
+target: "nrf54"
+connector_pins: [24]
+install:
+  type: "nrf54l15"
+  downloadFile: "firmware/nrf54l15.hex"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_NRF54"
+system_config:
+  ic_type: 7
+  communication_modes: 0x01
+  device_flags: 0xa1
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 15
+  board_revision: 0x02
+display:
+  reset_pin: 0x14
+  busy_pin: 0x1b
+  dc_pin: 0x17
+  cs_pin: 0x15
+  data_pin: 0x22
+  clk_pin: 0x21
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 0x20
+    led_2_g: 0x20
+    led_3_b: 0x20
+    led_4: 0x00
+    led_flags: 0x07

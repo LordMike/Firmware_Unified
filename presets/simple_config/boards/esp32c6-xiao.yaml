@@ -1,0 +1,30 @@
+index: 13
+name: "Seeed XIAO ePaper Breakout ESP32-C6"
+target: "esp32"
+connector_pins: [24]
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-c6-N4_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 4
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 3
+  board_revision: 0x01
+display:
+  reset_pin: 0x00
+  busy_pin: 0x17
+  dc_pin: 0x15
+  cs_pin: 0x01
+  data_pin: 0x12
+  clk_pin: 0x13
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00

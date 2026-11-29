@@ -1,0 +1,13 @@
+index: 47
+name: "4.2\" BWR GDEY042Z98 (400×300)"
+connector_pins: [24]
+panel_ic_type_2x: 77
+drive: "0x004D"
+display:
+  pixel_width: 400
+  pixel_height: 300
+  active_width_mm: 84
+  active_height_mm: 63
+  partial_update_support: 0
+  color_scheme: 1
+  full_update_mC: 0

@@ -1,0 +1,13 @@
+index: 32
+name: "SSD1619 2.2 lite \" 128×250 B/W/R"
+connector_pins: [124]
+panel_ic_type_2x: 1030
+drive: "0xE01F"
+display:
+  pixel_width: 128
+  pixel_height: 250
+  active_width_mm: 26
+  active_height_mm: 50
+  partial_update_support: 0
+  color_scheme: 1
+  full_update_mC: 0

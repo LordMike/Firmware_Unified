@@ -1,0 +1,87 @@
+index: 33
+name: "M5Stack M5Paper (ESP32)"
+target: "esp32"
+connector_pins: [1048]
+defaults:
+  display: "m5-paper-960x540-4gray"
+  power: "m5paper-1150"
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 9
+  communication_modes: 0x01
+  device_flags: 0x08
+  pwr_pin: 0xff
+  pwr_pin_2: 2
+  pwr_pin_3: 0xff
+manufacturer_data:
+  manufacturer_id: 0
+  board_type: 0
+  board_revision: 0x00
+display:
+  reset_pin: 23
+  busy_pin: 27
+  dc_pin: 13
+  cs_pin: 15
+  data_pin: 12
+  clk_pin: 14
+  cs_pin_2: 0xff
+  transmission_modes: 0x03
+power_defaults:
+  battery_sense_pin: 35
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0xae
+  deep_sleep_current_ua: 0
+  capacity_estimator: 1
+binary_inputs:
+  - instance_number: 0x00
+    input_type: 1
+    display_as: 1
+    input_pin_1: 37
+    input_pin_2: 38
+    input_pin_3: 39
+    input_pin_4: 0x00
+    input_pin_5: 0x00
+    input_pin_6: 0x00
+    input_pin_7: 0x00
+    input_pin_8: 0x00
+    pins_used: 0x07
+    invert: 0x07
+    pullups: 0x00
+    pulldowns: 0x00
+    button_data_byte_index: 0
+data_bus:
+  - instance_number: 0x00
+    bus_type: 1
+    pin_1: 22
+    pin_2: 21
+    pin_3: 0xff
+    pin_4: 0xff
+    pin_5: 0xff
+    pin_6: 0xff
+    pin_7: 0xff
+    bus_speed_hz: 0x61a80
+    bus_flags: 0x00
+    pullups: 0x00
+    pulldowns: 0x00
+sensor_data:
+  - sensor_type: 8
+    instance_number: 0
+    bus_id: 0x00
+    i2c_addr_7bit: 0x51
+    msd_data_start_byte: 0xff
+touch_controller:
+  - instance_number: 0x00
+    touch_ic_type: 1
+    bus_id: 0x00
+    i2c_addr_7bit: 0xff
+    int_pin: 36
+    rst_pin: 0xff
+    display_instance: 0x00
+    flags: 0x06
+    poll_interval_ms: 0
+    touch_data_start_byte: 1
+    enable_pin: 0xff

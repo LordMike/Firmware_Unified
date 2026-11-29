@@ -1,0 +1,14 @@
+index: 55
+name: "5.79\" GDEY0579F52 BWRY (792×272)"
+connector_pins: [24]
+drive: "0x004E"
+display:
+  pixel_width: 792
+  pixel_height: 272
+  active_width_mm: 139
+  active_height_mm: 48
+  partial_update_support: 0
+  color_scheme: 3
+  full_update_mC: 0
+  frame_split: 1
+  row_order: 1
