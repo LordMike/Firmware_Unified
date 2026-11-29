@@ -851,6 +851,18 @@ static void store_rect_cfg(void)
         n = (uint16_t)(n + put_tail(&g_b[n], m[i].flags, 0u));
         fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, n);
     }
+    /* 7 "zseq": a compressed sequence (seq_len bit 15) of 3 stored bytes, then a FAST tail with
+     * rect_align 16. Read only through od_drive_mode_ext. */
+    memset(g_b, 0, sizeof g_b);
+    g_b[1] = 7u;
+    strncpy((char *)&g_b[2], "zseq", 12u);
+    g_b[14] = 0xFFu;
+    g_b[15] = 1u;
+    memset(&g_b[19], 0xFF, 8u);
+    g_b[35] = 3u;
+    g_b[36] = 0x80u;
+    g_b[37] = 0x03u;
+    fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, (uint16_t)(40u + put_tail(&g_b[40], FAST, 16u)));
     fx_cfg_finish(&c);
     fx_cfg_store(&c);
 }
@@ -862,6 +874,17 @@ static void test_start_rect(void)
 
     store_rect_cfg();
     g_temp = OD_DRIVE_TEMP_UNKNOWN;
+#if OD_EPD_WITH_WINDOW || OD_DRIVE_NATIVE
+    CASE("rect: a compressed sequence's tail is found after its stored length");
+    {
+        od_drive_mode_ext_t x;
+        CHECK(od_cfg_index_build() >= 0);
+        x = od_drive_mode_ext(0u, 7u);
+        CHECK(x.flags == FAST && x.align == 16u);
+        x = od_drive_mode_ext(0u, 2u);
+        CHECK(x.flags == FAST && x.align == 8u);
+    }
+#endif
 #if !OD_EPD_WITH_WINDOW
     CASE("rect: a build without WINDOW/FILL refuses every rectangle UNSUPPORTED, nothing touched");
     {

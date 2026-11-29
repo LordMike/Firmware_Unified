@@ -33,7 +33,9 @@ od_drive_mode_ext_t od_drive_mode_ext(uint8_t instance, uint8_t mode)
         if (e->len < MODE_HEAD || od_cfg_read(e, 0u, h, sizeof h) != sizeof h) {
             break;
         }
-        off = MODE_HEAD + ((uint32_t)h[MODE_OFF_SEQLEN] | ((uint32_t)h[MODE_OFF_SEQLEN + 1u] << 8));
+        /* The tail follows the stored sequence, compressed or not. */
+        off = MODE_HEAD + (((uint32_t)h[MODE_OFF_SEQLEN] | ((uint32_t)h[MODE_OFF_SEQLEN + 1u] << 8)) &
+                           OD_MODE_SEQ_LEN_MASK);
         if (off >= e->len) {
             break;
         }
