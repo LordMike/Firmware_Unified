@@ -1505,9 +1505,23 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
 - [x] Every mode ACKed through CMD_DRIVE_WRITE, compressed, temperature 24 C. 16-gray frames
       (1,314,144 B) took 12.4-13.2 s end to end: full/GC16, GL16, GLR16, GLD16, DU4. 1-bit frames
       (328,536 B) took 5.0-6.0 s: DU, A2, fullbw/GC16, INIT. Then legacy full (5.2 s) and fast (5.0 s).
-- [ ] **Each mode on glass, by eye.** In particular DU, A2, DU4 and GL16/GLR16/GLD16 after a
-      power-off, which draw against a stored previous image the controller no longer has.
-- [ ] The same modes with a warm rail (`screen_timeout_seconds` > 0).
+- [x] GC16 16-gray full frame correct by eye (2026-11-29).
+- [x] **DU after GC16 ghosts when the controller was powered off in between, and is clean when it
+      stayed powered** (`screen_timeout_seconds` 30, same link; DU then took 2.6 s instead of 5.3 s).
+- [x] **The controller's record of the glass, located and restored.** Probe build (local branch
+      `esp32/it8951-state-probe`) on fw `Seeed_v.0.1` / LUT `3M29T`.
+      - SDRAM is 8 MB; above that it mirrors.
+      - Image buffer at `0x3DBE78`: 8 bpp, `g<<4`, rows mirrored. A load writes only this.
+      - Displayed-state buffer of w*h bytes just below it, near `0x15A3B8`: `g*0x11`, same
+        orientation. Only a refresh writes it, and only where the glass changed.
+      - After a power cut it is not cleared, but decays into noise, which is the cause of the
+        ghosting.
+      - Saving it to ESP32 PSRAM before power-off and burst-writing it back after init (1.4 s for
+        2.6 MB) made a cold DU after GC16 clean by eye.
+- [ ] Exact base of the displayed-state buffer: the dumps sit up to 8 px off `img_buf - w*h`.
+- [ ] Restore from a host-sent prior frame instead of PSRAM, i.e. the device keeps no copy.
+- [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
+- [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
 - [ ] The timeout, temperature and error-code fixes on hardware; the boot screen on this image.
 
 ---
