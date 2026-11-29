@@ -11,6 +11,7 @@
 #include "opendisplay_ble.h"
 #include "opendisplay_config_parser.h"
 #include "od_config_store.h"
+#include "od_deep_sleep.h"
 #include "opendisplay_config_storage.h"
 #include "opendisplay_constants.h"
 #include "opendisplay_led.h"
@@ -125,7 +126,15 @@ od_cmd_result_t od_cmd_app_power_off(const od_cmd_ctx_t *ctx, od_span_t body)
 od_cmd_result_t od_cmd_app_deep_sleep(const od_cmd_ctx_t *ctx, od_span_t body)
 {
   uint8_t ok[] = { RESP_ACK, RESP_DEEP_SLEEP };
-  (void)body;
+  struct od_deep_sleep_req req;
+
+  /* EM4 here has no timer wake, only button/NFC. A host asking for a timed
+   * cycle must get a refusal, not a panel that never wakes on its own. */
+  if (od_deep_sleep_parse(body, &req) != OD_DEEP_SLEEP_PARSE_OK || req.extended) {
+    uint8_t err[] = { RESP_NACK, RESP_DEEP_SLEEP, OD_ERR_DEEP_SLEEP_UNSUPPORTED, 0u };
+    (void)reply_refusal(ctx, err, sizeof(err));
+    return OD_CMD_NACK;
+  }
   (void)reply(ctx, ok, sizeof(ok));
   opendisplay_ble_schedule_deep_sleep();
   return OD_CMD_OK;
