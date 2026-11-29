@@ -177,13 +177,15 @@ def panel_body(*, busy_usable: bool, idle: int, timeout: int, fixed: int, code_m
 
 
 CAL_FLAG_MEASURED, CAL_FLAG_CODES_3BIT = 0x01, 0x02   # structs 2.4: 3-bit codes, pass p in bits [3p+2:3p]
+CAL_FLAG_CODES_4BIT = 0x04                            # structs 2.10: 4-bit codes, pass p in bits [4p+3:4p]
 
 
 def cal_body(mode_index: int, entries: list[tuple[tuple[int, ...], tuple[float, float, float]]],
              measured: bool, instance: int = 0, code_bits: int = 2) -> bytes:
-    if code_bits not in (2, 3):
+    if code_bits not in (2, 3, 4):
         raise ValueError(f"code_bits {code_bits}")
-    flags = (CAL_FLAG_MEASURED if measured else 0) | (CAL_FLAG_CODES_3BIT if code_bits == 3 else 0)
+    flags = ((CAL_FLAG_MEASURED if measured else 0) | (CAL_FLAG_CODES_3BIT if code_bits == 3 else 0) |
+             (CAL_FLAG_CODES_4BIT if code_bits == 4 else 0))
     out = bytearray([instance, mode_index, flags, len(entries)])
     mask = (1 << code_bits) - 1
     for codes, (L, a, b) in entries:
@@ -703,9 +705,19 @@ IT8951_WAVE = {"INIT": 0, "DU": 1, "GC16": 2, "GL16": 3, "GLR16": 4, "GLD16": 5,
 NATIVE_SCHEME = {"inherit": 0xFF, "MONO": 0, "GRAY16": 6}
 
 
+# A native palette file's set per mode scheme, and the code width its 0xB0 packs.
+NATIVE_PALETTE_SET = {"GRAY16": ("gray16", 4), "MONO": ("mono", 2)}
+
+
 def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, bytes]]:
-    """panels.yaml native_controllers[].modes -> (mode_index, 0xAE, body), in order."""
-    out = []
+    """panels.yaml native_controllers[].modes -> (mode_index, 0xAE, body) in order, then one 0xB0
+    per mode that names its scheme, from the entry's `palette` file (its `gray16` or `mono` set).
+
+    A mode that inherits 0x20's scheme gets no 0xB0: its frame depth, and so its codes, are only
+    known once a display config is written. A load-state mode draws nothing and a mode with
+    `palette: none` was not measured; neither gets one."""
+    pal = load_palette(ent["palette"]) if ent.get("palette") else None
+    out, cal = [], []
     for i, m in enumerate(ent.get("modes") or []):
         slots = [IT8951_WAVE[m["waveform"]]]
         if "clear" in m:                     # lut_slot[1]: drawn before lut_slot[0]
@@ -715,7 +727,12 @@ def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, by
         if "partial" in m:
             body += mode_tail(PARTIAL_FLAGS[m["partial"]], 0, rect_align=int(m.get("rect_align", 0)))
         out.append((i, PKT_MODE, body))
-    return out
+        scheme = m.get("scheme", "inherit")
+        if pal and scheme in NATIVE_PALETTE_SET and m["waveform"] != "LOAD_STATE" and m.get("palette") != "none":
+            key, bits = NATIVE_PALETTE_SET[scheme]
+            ents = [(tuple(e["codes"]), tuple(e["lab"])) for e in pal[key]]
+            cal.append((PKT_CAL, PKT_CAL, cal_body(i, ents, measured=False, instance=instance, code_bits=bits)))
+    return out + cal
 
 
 # ----------------------------------------------------------------------------- panels.yaml

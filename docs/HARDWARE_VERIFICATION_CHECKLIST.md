@@ -1611,6 +1611,12 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
         Tile checks before and after: ratio 0.9998, 0.9999.
       - DU over a GC16 white, after the ask: black L* 18.08, white L* 54.66. Read after the closing
         tile check, under the same calibration (13 min old).
+- [x] **The measured levels in the config** (2026-11-29). Eight `0xB0` packets from the
+      generated preset (4-bit codes for `gray16`/`gl16`/`glr16`/`gld16`, 2-bit for
+      `mono`/`du`/`a2`/`init`, measured bit set on this unit) added to the stored config: 855 ->
+      1,495 B, read back identical, every mode still selectable. py's `show()` (fork
+      `local/presets-test`) in `gray16`, Burkes-dithered to the mode's own palette: smooth ramp,
+      16 steps and radial falloff even by eye, 57 s end to end.
 - [ ] **DU4 draws nothing after the ask.** A GC16 white, the ask, `load`, then `du4` with quadrants
       0/5/10/15: ACKed (2.0 s), glass stayed white (all 8 reads L* 55). `du` on the same path drew.
       DU4 has never been seen to draw on glass; open until a serial log shows why.
