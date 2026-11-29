@@ -645,6 +645,48 @@ static void test_failed_begin_sleeps_once(void)
     }
 }
 
+#if OD_EPD_WITH_WINDOW
+static void test_window_refuses_second_controller(void)
+{
+    static const uint8_t win_img[] = { 0x00, 0x0C, 0x01, 0x00, 0x44, 0x01, 0x24, 0x00, 0x03,
+                                       0x00, 0x00 };
+    static const uint8_t win_cs2[] = { 0x00, 0x0C, 0x01, 0x00, 0x44, 0x00, 0x08, 0x01,
+                                       0x01, 0x24, 0x00, 0x03, 0x00, 0x00 };
+    static const uint8_t win_halves[] = { 0x00, 0x0C, 0x01, 0x00, 0x44, 0x01, 0x24,
+                                          0x00, 0x07, 0x00, 0x02, 0x00, 0x07, 0x01, 0x02,
+                                          0x00, 0x00 };
+    static const uint8_t win_thirds[] = { 0x00, 0x0C, 0x01, 0x00, 0x44, 0x01, 0x24,
+                                          0x00, 0x07, 0x00, 0x03, 0x00, 0x07, 0x01, 0x03,
+                                          0x00, 0x07, 0x02, 0x03, 0x00, 0x00 };
+
+    CASE("a rectangle with a WINDOW step and one IMAGE is drawable");
+    setup(win_img, sizeof win_img, 1u, true, true);
+    od_epd_set_window(&g_epd, 0u, 0u, 8u, 4u, 1u);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_OK);
+
+    CASE("a rectangle is refused by a sequence that routes to the second chip select");
+    setup(win_cs2, sizeof win_cs2, 1u, true, true);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_OK);
+    od_epd_set_window(&g_epd, 0u, 0u, 8u, 4u, 1u);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_UNSUP);
+    CHECK(od_epd_begin_pass(&g_epd, 0u) == OD_EPD_RC_UNSUP);
+    CHECK(g_nops == 0u);
+
+    CASE("IMAGE_SLICE halves under a rectangle: the old/new planes of a two-plane frame only");
+    setup(win_halves, sizeof win_halves, 1u, true, true);
+    od_epd_set_window(&g_epd, 0u, 0u, 8u, 4u, 1u);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_UNSUP);
+    od_epd_set_window(&g_epd, 0u, 0u, 8u, 4u, 2u);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_OK);
+
+    CASE("IMAGE_SLICE thirds under a rectangle are refused whatever the planes");
+    setup(win_thirds, sizeof win_thirds, 1u, true, true);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_OK);
+    od_epd_set_window(&g_epd, 0u, 0u, 8u, 4u, 2u);
+    CHECK(od_epd_check_pass(&g_epd, 0u) == OD_EPD_RC_UNSUP);
+}
+#endif
+
 int main(void)
 {
     test_refused_escapes_execute_nothing();
@@ -659,6 +701,9 @@ int main(void)
     test_config_write_mid_pass();
     test_extra_marker_fails_finish();
     test_failed_begin_sleeps_once();
+#if OD_EPD_WITH_WINDOW
+    test_window_refuses_second_controller();
+#endif
     printf("epd_seq: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;
 }

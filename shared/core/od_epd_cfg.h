@@ -98,9 +98,9 @@ int     od_epd_cfg_find_usable_mode(const char *name, int8_t temp_c);
  * Returns 0 or an OD_ERR_DRIVE_* code (BAD_MODE, TEMP_RANGE). */
 uint8_t od_epd_cfg_select_policy(uint8_t *mode, int8_t temp_c, od_epd_cfg_mode_t *out);
 
-/* WINDOW/FILL rectangle for the next begin_pass (partial update). select() resets it to the
- * whole panel. */
-void    od_epd_cfg_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+/* WINDOW/FILL rectangle for the next begin_pass (partial update), its frame carrying `planes`
+ * controller planes (od_epd_set_window()). select() resets it to the whole panel. */
+void    od_epd_cfg_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t planes);
 /* Finish the open pass with `mode`'s post-image tail instead of the active mode's own. */
 bool    od_epd_cfg_finish_with_tail(uint8_t mode);
 bool    od_epd_cfg_begin_pass(uint8_t pass);

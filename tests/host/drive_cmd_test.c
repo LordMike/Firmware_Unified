@@ -805,7 +805,8 @@ static void test_start_etag(void)
 /* 16x4 MONO display 0, sequence modes with tails: 0 "full" (AREA, no WINDOW step), 1 "area"
  * (AREA, WINDOW 0x44 [x0/8][x1/8]), 2 "fast" (FAST: WINDOW, old plane to 0x26, new to 0x24),
  * 3 "multi" (AREA, two passes), 4 "plain" (WINDOW, no tail), 5 "fast2" (FAST, two passes),
- * 6 "hot" (AREA, [40..50] SUBSTITUTE). */
+ * 6 "hot" (AREA, [40..50] SUBSTITUTE), 7 "zseq" (below), 8 "slice" (AREA, WINDOW, the frame in
+ * IMAGE_SLICE halves, as a dual-controller panel sends it). */
 static void store_rect_cfg(void)
 {
     static const uint8_t seq_nowin[] = { 1, 0x24, 0, 3, 1, 0x20, 0, 1 };
@@ -815,6 +816,8 @@ static void store_rect_cfg(void)
                                         1, 0x26, 0, 7, 0, 2,
                                         0, 0x0C, 3, 0, 0x44, 1, 0x08, 1, 0x09,
                                         1, 0x24, 0, 7, 1, 2, 1, 0x20, 0, 1 };
+    static const uint8_t seq_slice[] = { 0, 0x0C, 3, 0, 0x44, 1, 0x08, 1, 0x09,
+                                         1, 0x24, 0, 7, 0, 2, 0, 7, 1, 2, 1, 0x20, 0, 1 };
     static const uint8_t panel[13] = { 0, 0x01, 0x01, 0x64, 0x00, 0, 0, 0, 1, 2, 3, 0, 7 };
     const struct { const char *name; uint8_t passes; int8_t lo, hi; uint8_t pol;
                    const uint8_t *s; uint16_t n; uint8_t flags; }
@@ -826,6 +829,7 @@ static void store_rect_cfg(void)
         { "plain", 1u, 0, 0, 0, seq_area, sizeof seq_area, 0xFFu },
         { "fast2", 2u, 0, 0, 0, seq_fast, sizeof seq_fast, FAST },
         { "hot", 1u, 40, 50, OD_DRIVE_TEMP_SUBSTITUTE, seq_area, sizeof seq_area, AREA },
+        { "slice", 1u, 0, 0, 0, seq_slice, sizeof seq_slice, AREA },
     };
     fx_cfg_t c;
 
@@ -833,11 +837,11 @@ static void store_rect_cfg(void)
     fx_cfg_begin(&c, 1u);
     fx_cfg_legacy_head(&c, &g_disp);
     fx_cfg_ext(&c, OD_PKT_DISPLAY_PANEL, panel, sizeof panel);
-    for (uint8_t i = 0; i < 7u; i++) {
+    for (uint8_t i = 0; i < (uint8_t)(sizeof m / sizeof m[0]); i++) {
         uint16_t n;
 
         memset(g_b, 0, sizeof g_b);
-        g_b[1] = i;
+        g_b[1] = i < 7u ? i : (uint8_t)(i + 1u);
         strncpy((char *)&g_b[2], m[i].name, 12u);
         g_b[14] = 0xFFu;
         g_b[15] = m[i].passes;
@@ -954,6 +958,16 @@ static void test_start_rect(void)
         g_displayed_etag = 0x11223344u;
         n = rect_start(b, 0u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
         CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 0u)));
+    }
+    CASE("rect: a sequence that slices the frame across controllers: SEQ_UNSUPPORTED");
+    {
+        const uint8_t whole[5] = { 8u, 0u, 0u, 0u, 0u };
+        CHECK(start(whole, sizeof whole) == OD_CMD_OK);
+        od_drive_app_abort();
+        od_xfer_reset();
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 8u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 8u)));
     }
     CASE("rect: off the panel, empty, or off the 8-pixel default alignment: BAD_ARGS");
     {

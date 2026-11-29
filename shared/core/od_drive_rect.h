@@ -97,6 +97,12 @@ static inline od_drive_mode_ext_t od_drive_mode_ext_parse(const uint8_t *t, uint
     return x;
 }
 
+/* Controller planes of a rectangle's frame, for od_epd_set_window(). */
+static inline uint8_t od_drive_rect_planes(const od_color_geometry_t *g)
+{
+    return g->layout == OD_COLOR_LAYOUT_CONTROLLER_PLANES ? g->part_count : 1u;
+}
+
 /* Bounds and alignment of r on a w x h panel, for a frame of `ppb` pixels per byte. */
 static inline bool od_drive_rect_fits(const od_drive_rect_t *r, const od_drive_mode_ext_t *x,
                                       uint32_t panel_w, uint32_t panel_h, uint8_t ppb)

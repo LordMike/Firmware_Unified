@@ -148,7 +148,7 @@ extern "C" int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8
             opendisplay_display_power(false);
             return -(int)err;
         }
-        od_epd_shim_set_window(rect->x, rect->y, rect->w, rect->h);
+        od_epd_shim_set_window(rect->x, rect->y, rect->w, rect->h, od_drive_rect_planes(&geom));
     } else if (od_color_display_geometry(d, scheme, &geom) != OD_COLOR_OK) {
         opendisplay_display_power(false);
         return -OD_ERR_DRIVE_NO_CONFIG;

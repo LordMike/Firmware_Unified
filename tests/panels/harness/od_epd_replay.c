@@ -230,7 +230,7 @@ int main(int argc, char **argv)
     if (rc) return 10 - rc;
     if (argc == 9) {
         od_epd_set_window(&e, (uint16_t)atoi(argv[5]), (uint16_t)atoi(argv[6]),
-                          (uint16_t)atoi(argv[7]), (uint16_t)atoi(argv[8]));
+                          (uint16_t)atoi(argv[7]), (uint16_t)atoi(argv[8]), 2u);
     }
     for (uint8_t p = 0; p < e.active.passes; p++) {
         printf("M pass %u\n", p);

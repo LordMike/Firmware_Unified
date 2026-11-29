@@ -297,9 +297,12 @@ typedef struct {
     uint8_t                seq_win[OD_EPD_SEQ_WINDOW];
     uint16_t               seq_win_off;
     uint16_t               seq_win_n;
-    /* Filled by od_epd_validate(): whether the sequence has a WINDOW step, and the offset just
-     * past its last image marker (0 = none). */
+    /* Filled by od_epd_validate(): whether the sequence has a WINDOW step, whether it routes to
+     * a second chip select, the largest IMAGE_SLICE `of` (0 = none), and the offset just past its
+     * last image marker (0 = none). */
     bool                   seq_has_window;
+    bool                   seq_has_cs2;
+    uint8_t                seq_slice_of;
     bool                   seq_has_lut;
     uint16_t               seq_tail;
     /* io->config_gen at pass start (gen_on: the hook exists and a pass sampled it). */
@@ -327,9 +330,10 @@ typedef struct {
     uint8_t                lut_slot;
     uint8_t                lut_vsn1;
     uint16_t               lut_len;
-    /* WINDOW/FILL geometry: the whole panel unless od_epd_set_window() narrowed it. Reset by
-     * od_epd_select_mode(). */
+    /* WINDOW/FILL geometry: the whole panel unless od_epd_set_window() narrowed it, and the
+     * controller planes of the window's frame. Reset by od_epd_select_mode(). */
     uint16_t               win_x, win_y, win_w, win_h;
+    uint8_t                win_planes;
 } od_epd_t;
 
 int  od_epd_init(od_epd_t *e, const od_panel_desc_t *d, const od_epd_io_t *io);
@@ -365,8 +369,13 @@ int  od_epd_finish_pass(od_epd_t *e);
  * config-declared fast mode after the frame went in under mode 0 -- the same split bb_epaper had
  * (init at START, refresh-mode-specific init at END). */
 int  od_epd_finish_with_tail(od_epd_t *e, uint8_t mode);
-/* Narrow WINDOW/FILL to a rectangle for the next pass (partial update). */
-void od_epd_set_window(od_epd_t *e, uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+/* Narrow WINDOW/FILL to a rectangle for the next pass (partial update). `planes` is how many
+ * controller planes the rectangle's frame carries (od_drive_rect_planes()). A rectangle is refused
+ * at check/begin (OD_ERR_UNSUP) by a sequence without a WINDOW step, one that routes to a second
+ * chip select, or one that slices the frame other than into those planes: a slice of a
+ * rectangle is not the part of the panel a second controller drives. */
+void od_epd_set_window(od_epd_t *e, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                       uint8_t planes);
 int  od_epd_sleep(od_epd_t *e);
 bool od_epd_wait_idle(od_epd_t *e, uint32_t timeout_ms);
 bool od_epd_is_busy(od_epd_t *e);

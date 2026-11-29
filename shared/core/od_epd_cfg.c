@@ -748,9 +748,9 @@ int od_epd_cfg_find_usable_mode(const char *name, int8_t temp_c)
     return m;
 }
 
-void od_epd_cfg_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+void od_epd_cfg_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t planes)
 {
-    od_epd_set_window(&s_epd, x, y, w, h);
+    od_epd_set_window(&s_epd, x, y, w, h, planes);
 }
 
 bool od_epd_cfg_finish_with_tail(uint8_t mode)

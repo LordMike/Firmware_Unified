@@ -238,7 +238,7 @@ static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od
         }
         /* After mode selection, which resets the window, and before any pass begins. A sequence
          * with no WINDOW step is refused by the pass check. */
-        od_epd_cfg_set_window(rect->x, rect->y, rect->w, rect->h);
+        od_epd_cfg_set_window(rect->x, rect->y, rect->w, rect->h, od_drive_rect_planes(geom));
 #else
         (void)asked;
         return OD_ERR_DRIVE_UNSUPPORTED;
