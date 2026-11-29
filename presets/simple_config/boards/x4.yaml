@@ -7,9 +7,9 @@ defaults:
   power: "battery-650"
 install:
   type: "esp32"
-  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-c3-N16_full.json"
+  board: "c3-n16"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 3
   communication_modes: 0x01

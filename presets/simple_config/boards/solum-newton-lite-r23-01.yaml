@@ -7,7 +7,8 @@ defaults:
   power: "solum-r23-01-primary"
 install:
   firmwareLetter: "S"
-  githubRepo: "https://github.com/OpenDisplay/Firmware_Silabs"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
+  board: "bg22"
   type: "silabs_bg22"
 system_config:
   ic_type: 6

@@ -62,7 +62,7 @@ of bytes, written from its first byte, where firmware reads bytes the structs st
 | `connector_pins` | connector ids; a display is offered when the two lists share one |
 | `supports_encryption` | `false` where the firmware refuses secrets (default: true, false on nrf52811) |
 | `defaults` | optional `display` / `power` preset ids the setup tool preselects |
-| `install` | opaque to the firmware: what the setup tool needs to install firmware |
+| `install` | opaque to the firmware: what the setup tool needs to install firmware. `type` is the install path; `board` is the board tag of the Firmware_Unified release assets (`docs/RELEASE_ARTEFACTS.md` § 3, `manifest.json` `boards[].board`); `githubRepo` is the repository that publishes them |
 | `system_config`, `manufacturer_data` | 0x01, 0x02 fields |
 | `display` | the board's part of 0x20: `reset_pin` .. `clk_pin`, `cs_pin_2`, `aux_pin_*`, `transmission_modes`, `rotation` (the enclosure's) |
 | `power_defaults` | PowerOption fields that replace the power preset's on battery and solar (the overlay list below) |

@@ -7,9 +7,9 @@ defaults:
   power: "inkplate"
 install:
   type: "esp32"
-  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json"
+  board: "esp32-wrover-e-n4r8"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 9
   communication_modes: 0x01

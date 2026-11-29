@@ -188,6 +188,25 @@ class TestIds(unittest.TestCase):
                 self.assertTrue(G.compatible(b, f.src["displays"][ref]), f"{bid} -> {ref}")
 
 
+class TestInstall(unittest.TestCase):
+    """Boards that run Firmware_Unified point the setup tool at its releases, not at 2.x files."""
+
+    OTHER_FIRMWARE = {"nrf52811", "telink"}
+
+    def test_install_names_a_release_board(self):
+        sys.path.insert(0, str(REPO / "tools" / "release"))
+        import collect
+        for bid, b in Fixture.load().src["boards"].items():
+            inst = b["install"]
+            if b["target"] in self.OTHER_FIRMWARE:
+                continue
+            with self.subTest(board=bid):
+                self.assertIn(inst.get("board"), collect.LEGACY_NAMES)
+                self.assertEqual(inst.get("githubRepo"),
+                                 "https://github.com/OpenDisplay/Firmware_Unified")
+                self.assertFalse({"manifest", "downloadFile"} & set(inst))
+
+
 class TestGlassCoverage(unittest.TestCase):
     def glass_keys(self) -> dict[str, str]:
         main = json.loads((REPO / "panels" / "generated" / "drive_presets.json").read_text())
