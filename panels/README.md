@@ -21,6 +21,9 @@ panels/
                             i1pro_fleet_<date>.json: per-unit i1Pro reads of the native colours;
                             `palette: {fleet: <file>, unit: <device>}` gives a single-pass mode
                             that unit's lab_rel_white colours, matched by name, coded via code_map
+                            gray16_<ic>_<unit>.json: i1Pro reads of a native 16-gray panel. Not a
+                            0xB0 source (its 4-bit codes do not fit 0xB0's 2/3-bit fields): the
+                            host's measured palette for (panel_ic_type, scheme) is built from it
   waves/                    535-byte 0xAF tables: the two BWRY16 waveforms, and the refresh-mode
                             tables gen_refresh_modes.py names. bwry75_cnt_k10w10.bin is not used:
                             the 7.5in non-flashing partial (about 5 s per update, greyer white),

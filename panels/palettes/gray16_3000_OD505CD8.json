@@ -1,0 +1,304 @@
+{
+ "panel": "IT8951 ED103TC2 (panel_ic_type 3000)",
+ "unit": "OD505CD8",
+ "code_bits": 4,
+ "white": "D50 media-relative to the mode's own white (L* 100)",
+ "method": "i1Pro S/N 324492, reflective, M0, read through the reTerminal E1003's touch layer; two reads per level; tile checks before and after (Y ratio 0.9998, 0.9999); GC16 chart (4x4, codes 0-15) drawn by mode gc16 after INIT+GC16 clears; DU black/white over a GC16 white with the prior asked for",
+ "codes": "the GRAY16 frame nibble (0 black .. 15 white); MONO: 0 black, 1 white",
+ "source": "i1pro/20261129_e1003 readings 4-35 (GC16), 48-51 (DU; 47 discarded, off the panel)",
+ "not_measured": "DU4: after the ask it drew nothing on glass (readings 39-46, all white); GL16/GLR16/GLD16 assumed to land on the GC16 levels",
+ "absolute_lab_d50": {
+  "G0": [
+   18.07,
+   -0.52,
+   -2.22
+  ],
+  "G1": [
+   20.85,
+   -0.75,
+   -2.26
+  ],
+  "G2": [
+   22.88,
+   -1.02,
+   -2.07
+  ],
+  "G3": [
+   24.96,
+   -1.24,
+   -2.1
+  ],
+  "G4": [
+   28.06,
+   -1.5,
+   -2.24
+  ],
+  "G5": [
+   29.87,
+   -1.62,
+   -2.38
+  ],
+  "G6": [
+   33.52,
+   -1.81,
+   -2.42
+  ],
+  "G7": [
+   36.06,
+   -1.97,
+   -2.36
+  ],
+  "G8": [
+   37.19,
+   -2.02,
+   -2.25
+  ],
+  "G9": [
+   40.25,
+   -2.12,
+   -2.24
+  ],
+  "G10": [
+   43.24,
+   -2.3,
+   -2.21
+  ],
+  "G11": [
+   46.68,
+   -2.4,
+   -2.11
+  ],
+  "G12": [
+   48.59,
+   -2.33,
+   -1.64
+  ],
+  "G13": [
+   51.03,
+   -2.16,
+   -1.25
+  ],
+  "G14": [
+   53.09,
+   -2.0,
+   -0.79
+  ],
+  "G15": [
+   55.39,
+   -1.93,
+   -0.57
+  ],
+  "DU_K": [
+   18.08,
+   -0.42,
+   -2.15
+  ],
+  "DU_W": [
+   54.66,
+   -1.83,
+   -0.39
+  ]
+ },
+ "gray16": [
+  {
+   "codes": [
+    0
+   ],
+   "name": "G0",
+   "lab": [
+    39.35,
+    0.65,
+    -3.16
+   ]
+  },
+  {
+   "codes": [
+    1
+   ],
+   "name": "G1",
+   "lab": [
+    43.87,
+    0.41,
+    -3.19
+   ]
+  },
+  {
+   "codes": [
+    2
+   ],
+   "name": "G2",
+   "lab": [
+    47.18,
+    0.05,
+    -2.85
+   ]
+  },
+  {
+   "codes": [
+    3
+   ],
+   "name": "G3",
+   "lab": [
+    50.55,
+    -0.22,
+    -2.87
+   ]
+  },
+  {
+   "codes": [
+    4
+   ],
+   "name": "G4",
+   "lab": [
+    55.6,
+    -0.52,
+    -3.06
+   ]
+  },
+  {
+   "codes": [
+    5
+   ],
+   "name": "G5",
+   "lab": [
+    58.53,
+    -0.62,
+    -3.26
+   ]
+  },
+  {
+   "codes": [
+    6
+   ],
+   "name": "G6",
+   "lab": [
+    64.47,
+    -0.78,
+    -3.29
+   ]
+  },
+  {
+   "codes": [
+    7
+   ],
+   "name": "G7",
+   "lab": [
+    68.59,
+    -0.92,
+    -3.15
+   ]
+  },
+  {
+   "codes": [
+    8
+   ],
+   "name": "G8",
+   "lab": [
+    70.43,
+    -0.96,
+    -2.96
+   ]
+  },
+  {
+   "codes": [
+    9
+   ],
+   "name": "G9",
+   "lab": [
+    75.4,
+    -0.98,
+    -2.91
+   ]
+  },
+  {
+   "codes": [
+    10
+   ],
+   "name": "G10",
+   "lab": [
+    80.25,
+    -1.15,
+    -2.82
+   ]
+  },
+  {
+   "codes": [
+    11
+   ],
+   "name": "G11",
+   "lab": [
+    85.85,
+    -1.17,
+    -2.61
+   ]
+  },
+  {
+   "codes": [
+    12
+   ],
+   "name": "G12",
+   "lab": [
+    88.94,
+    -0.97,
+    -1.83
+   ]
+  },
+  {
+   "codes": [
+    13
+   ],
+   "name": "G13",
+   "lab": [
+    92.91,
+    -0.57,
+    -1.17
+   ]
+  },
+  {
+   "codes": [
+    14
+   ],
+   "name": "G14",
+   "lab": [
+    96.26,
+    -0.23,
+    -0.4
+   ]
+  },
+  {
+   "codes": [
+    15
+   ],
+   "name": "G15",
+   "lab": [
+    100.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "mono": [
+  {
+   "codes": [
+    0
+   ],
+   "name": "K",
+   "lab": [
+    39.94,
+    0.77,
+    -3.2
+   ]
+  },
+  {
+   "codes": [
+    1
+   ],
+   "name": "W",
+   "lab": [
+    100.0,
+    0.0,
+    0.0
+   ]
+  }
+ ]
+}
