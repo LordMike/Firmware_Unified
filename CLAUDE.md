@@ -40,7 +40,7 @@ solely in `docs/HARDWARE_VERIFICATION_CHECKLIST.md`; a bullet here should point 
 section rather than restate its detail. If you're about to write more than one sentence of
 test-scope narrative in this file, it belongs in the checklist instead.
 
-- **Two broadly hardware-verified targets**: `esp32-idf` (11 board configs, verified on an
+- **Two broadly hardware-verified targets**: `esp32-idf` (13 board configs, verified on an
   ESP32-S3) and `nordic-zephyr`'s `xiao_nrf52840` board. Everything else — other boards, other
   opcodes, other subsystems — is scoped or open. `docs/HARDWARE_VERIFICATION_CHECKLIST.md` is the
   itemized per-target/per-opcode record; update it alongside this section whenever a hardware

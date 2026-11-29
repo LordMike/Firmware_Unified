@@ -385,7 +385,7 @@ targets — see the ESP32 section of ../../docs/MIGRATION.md.
 
 ## Boards
 
-**Eleven board fragments build** under ESP-IDF. The former `s3-e1004` variant is retired
+**Thirteen board fragments build** under ESP-IDF. The former `s3-e1004` variant is retired
 (2026-08-05); current fragments include the two `s3-n32r8-extuart` release/debug profiles.
 
 | Board | Chip | Flash / PSRAM | FastEPD | Image | Slot free | Notes |
@@ -393,6 +393,7 @@ targets — see the ESP32 section of ../../docs/MIGRATION.md.
 | `s3-n16r8` | ESP32-S3 | 16 MB + 8 MB OPI | yes | 1,260,992 | 81% | reference board |
 | `s3-n8r8` | ESP32-S3 | 8 MB + 8 MB OPI | yes | 1,260,992 | 62% | |
 | `s3-n32r8` | ESP32-S3 | 32 MB + 8 MB OPI | yes | 1,260,992 | 81% | |
+| `s3-n4r2` | ESP32-S3 | 4 MB + 2 MB quad | no | 1,246,576 | 37% | Waveshare ESP32-S3-Zero class |
 | `s3-n16r8-extuart` | ESP32-S3 | 16 MB + 8 MB OPI | yes | 1,284,256 | 80% | console on CH343P UART (GPIO43/44) |
 | `s3-n16r8-extuart-debug` | ESP32-S3 | 16 MB + 8 MB OPI | yes | 1,296,224 | 80% | `OD_LOG_LEVEL=DEBUG`; +12 KB. Debug build, not a shipping one |
 | `s3-n32r8-extuart` | ESP32-S3 | 32 MB + 8 MB OPI | **no** | 1,269,248 | 81% | reTerminal Sticky; panel via bb_epaper |
@@ -400,6 +401,7 @@ targets — see the ESP32 section of ../../docs/MIGRATION.md.
 | `c3-n16` | ESP32-C3 | 16 MB, no PSRAM | no | 1,327,536 | 80% | DIO flash to free GPIO12/13 |
 | `c6-n4` | ESP32-C6 | 4 MB, no PSRAM | no | 1,518,032 | 23% | IDF ≥ 5.1. **Shipped.** `min_spiffs_4MB.csv` — see below |
 | `esp32-n4` | classic ESP32 | 4 MB, no PSRAM | no | **695,104** | 65% | no WiFi; reduced PIPE reorder window |
+| `esp32-wrover-e-n4r8` | classic ESP32 | 4 MB + 8 MB | yes | 826,272 | 58% | Inkplate 5 V2 / 10, M5Paper; no WiFi; reduced PIPE reorder window |
 | ~~`s3-e1004`~~ | ESP32-S3 | 32 MB + 8 MB | — | — | — | **RETIRED 2026-08-05.** Board variant retired; no fragment wanted. The old blocker (wrong bb_epaper fork) also dissolved — upstream merged E1004 support at `5dccfbb` |
 
 Two things the table makes obvious that were not obvious before:

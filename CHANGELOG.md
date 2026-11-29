@@ -19,6 +19,8 @@ required for now: a version without one is released with notes that say so.
 
 - Protocol headers vendored from opendisplay-protocol structs 2.7.
 - `0x004E` GDEY0579F52 is a glass entry, byte-identical with the website preset.
+- Docs list `esp32-wrover-e-n4r8` and `s3-n4r2` as shipping boards. Both have release images
+  from 3.1.0 on.
 
 ## [3.2.0]
 
