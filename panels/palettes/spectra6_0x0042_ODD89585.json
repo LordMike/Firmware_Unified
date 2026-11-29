@@ -1,0 +1,110 @@
+{
+ "panel": "0x0042",
+ "code_bits": 3,
+ "measured": false,
+ "white": "D50 media-relative to W (the stock full refresh's own white = L* 100)",
+ "method": "i1Pro S/N 324492, reflective, M0, Seeed reTerminal E1004 13.3in Spectra 6 1200x1600 (ODD89585); horizontal ink bands across both controllers, two reads per ink on each half (four per ink, averaged); stock full refresh; tile drift 0.05 % Y; halves within 1.24 dE76 for every ink (yellow and blue largest)",
+ "codes": "the BWGBRY frame code py-opendisplay sends (0 black, 1 white, 2 yellow, 3 red, 5 blue, 6 green); config scheme 4 + frame_split HALVES",
+ "source": "i1pro/20261128_e1004 readings 4-27 (2026-11-28); tile readings 1-3, 28-30",
+ "absolute_lab_d50": {
+  "black": [
+   12.21,
+   7.87,
+   -13.37
+  ],
+  "white": [
+   63.38,
+   -3.41,
+   -4.84
+  ],
+  "yellow": [
+   59.14,
+   -5.04,
+   60.96
+  ],
+  "red": [
+   26.74,
+   41.92,
+   31.54
+  ],
+  "blue": [
+   29.38,
+   0.34,
+   -38.04
+  ],
+  "green": [
+   33.87,
+   -21.45,
+   1.21
+  ]
+ },
+ "entries": [
+  {
+   "codes": [
+    0
+   ],
+   "name": "black",
+   "lab": [
+    25.23,
+    13.41,
+    -16.45
+   ]
+  },
+  {
+   "codes": [
+    1
+   ],
+   "name": "white",
+   "lab": [
+    100.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "codes": [
+    2
+   ],
+   "name": "yellow",
+   "lab": [
+    93.81,
+    -2.68,
+    92.5
+   ]
+  },
+  {
+   "codes": [
+    3
+   ],
+   "name": "red",
+   "lab": [
+    46.45,
+    64.58,
+    48.19
+   ]
+  },
+  {
+   "codes": [
+    5
+   ],
+   "name": "blue",
+   "lab": [
+    50.31,
+    3.38,
+    -49.79
+   ]
+  },
+  {
+   "codes": [
+    6
+   ],
+   "name": "green",
+   "lab": [
+    56.87,
+    -28.49,
+    6.0
+   ]
+  }
+ ],
+ "contrast": 22.27
+}

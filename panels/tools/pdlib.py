@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import struct
+import zlib
 import subprocess
 import tempfile
 from pathlib import Path
@@ -86,6 +87,39 @@ def mode_body(index: int, name: str, seq: bytes, *, passes: int = 1, scheme: int
     return (bytes([instance, index]) + name.encode().ljust(12, b"\0") + bytes([scheme, passes])
             + struct.pack("<bbB", tmin, tmax, policy) + bytes(s) + bytes(v)
             + struct.pack("<H", len(seq)) + seq)
+
+
+# 0xAE seq_len bit 15 (structs 2.8): seq[] is raw DEFLATE, the low 15 bits its stored length.
+# The device inflates into one buffer, OD_EPD_SEQ_INFLATE_MAX (1024) bytes.
+SEQ_COMPRESSED = 0x8000
+SEQ_INFLATE_MAX = 1024
+
+
+def deflate_raw(data: bytes) -> bytes:
+    c = zlib.compressobj(9, zlib.DEFLATED, -10, 9)
+    return c.compress(data) + c.flush()
+
+
+def compress_mode(body: bytes) -> bytes:
+    """The 0xAE body with its sequence deflated, when that is smaller and fits the device's
+    inflate buffer; else the body unchanged. The optional tail stays after the stored seq."""
+    n = struct.unpack_from("<H", body, 35)[0]
+    if n & SEQ_COMPRESSED:
+        return body
+    seq, tail = body[37:37 + n], body[37 + n:]
+    z = deflate_raw(seq)
+    if len(z) >= n or n > SEQ_INFLATE_MAX:
+        return body
+    assert zlib.decompress(z, -10) == seq
+    return body[:35] + struct.pack("<H", len(z) | SEQ_COMPRESSED) + z + tail
+
+
+def mode_seq(body: bytes) -> tuple[bytes, bytes]:
+    """(sequence, tail) of a 0xAE body, inflating a compressed sequence."""
+    v = struct.unpack_from("<H", body, 35)[0]
+    n = v & 0x7FFF
+    seq, tail = body[37:37 + n], body[37 + n:]
+    return (zlib.decompress(seq, -10) if v & SEQ_COMPRESSED else seq), tail
 
 
 # 0xAE tail v1 (docs/REFRESH_MODES.md): host information, the device ignores it.

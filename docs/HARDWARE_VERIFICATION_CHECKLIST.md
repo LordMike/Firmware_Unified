@@ -56,6 +56,50 @@ Default class, mode 0 only.
       2026-11-24 after a migration (issue 109); mode not stated in the report
 - [ ] `fast` on either panel; either panel on BG22
 
+### ESP32 (`s3-n32r8-extuart`) — reTerminal E1004 13.3in Spectra 6, `0x0042` as HALVES, 2026-11-28
+
+reTerminal E1004 (ESP32-S3, 8 MB PSRAM, 32 MB flash, BLE `ODD89585`), 13.3in Spectra 6
+1200x1600. Branch `fix/esp32-conn-interval-lm20-overlay` (3bfb9b5), flashed after an erase.
+Config: website board preset `reterminal-e1004` (RST 38, BUSY 13, DC 11, CS 10 / CS_2 2, MOSI 9,
+SCK 7) without its LED packet (its red LED is GPIO38, the panel reset), display 0x0042 written
+as scheme 4 + `frame_split` 1 with the generated default drive packets. A fresh unit with no key
+refuses uploads (0xFD) for its 10-minute claim window; it was let expire, not claimed.
+
+- [x] Boot screen on both halves, 35 s refresh, 2026-11-28
+- [x] `full` through `upload_image` (host packs HALVES): six horizontal K/W/Y/R/B/G bands across
+      the seam, letters at both ends, LEFT/RIGHT text, red triangle; colours and halves right,
+      checked by eye. 29.3 s; transfer 2.4 s (13 KB compressed, 376 KB/s), 2026-11-28
+- [x] BLE interval: BlueZ 5.85 connects at 45 ms; after `od_ble_request_fast_link()` the link
+      runs at 15 ms (2M PHY, MTU 256) on every connect, 2026-11-28 (OpenDisplay/Firmware#190)
+- [ ] Incompressible frame timed at 15 ms against 45 ms
+- [x] i1Pro stock inks (`panels/palettes/spectra6_0x0042_ODD89585.json`), six bands, two reads
+      per ink on each half, tile drift 0.05 % Y, 2026-11-28. Media-relative Lab: K (25.2, 13.4,
+      -16.5), Y (93.8, -2.7, 92.5), R (46.5, 64.6, 48.2), B (50.3, 3.4, -49.8), G (56.9, -28.5,
+      6.0); contrast 22.3. The halves agree within 1.24 dE76 (yellow, blue largest)
+- [x] `refresh_modes.json` `ee02_709_spectra6` modes 0-4 (the 7.09in set, base `0x0042`) on this
+      glass, config with SHT40 (25 C), 2026-11-28. Modes 5-6 (`colour32`, `colour20`) were left
+      out: with this board's packets the whole set is 4096 B, over the 4000 B transfer ceiling
+- [x] `changedonly`: base frame, then two six-ink updates; only the changed cells refreshed, 31 s
+      each (stock waveform)
+- [x] `partial4ink`: base frame, then three K/W/Y/B updates, 15.4-15.8 s each against 31.3 s full;
+      every K/W/Y/B target right on both halves, no seam (photo). Cells asked to go back to green
+      kept their old ink, the documented limit; py-opendisplay sent that update instead of
+      raising PriorConflictError
+- [x] `fast_bw` (mode 7, `s6_133_bw_fast.bin`, about 4.2 s of waveform): stored in config with
+      modes 0/1/4/7, base frame, then three chained K/W updates, 8.7-8.9 s each end to end; the
+      waveform was picked by side-by-side slot tests on this glass. White clean; K is near-black,
+      a pixel white since the last full a shade lighter than one recently black. Stored-mode
+      frame 03 confirmed on glass by eye
+- [x] Compressed 0xAE sequences (structs 2.8): the whole `ee02_709_spectra6` set, all eight
+      modes, with the board packets is 3399 B and stores; mode 0 full (31.5 s), three chained
+      `fast_bw` updates (8.4-8.7 s) and `colour32` (3 passes, 35.4 s) run from inflated
+      sequences, no inflate or mode-rejection warning on the serial log
+- [ ] `colour32` on this glass: ran to completion but did not draw right (by eye); taken out of
+      the set (mode 5 unassigned) until it does. Whether the 7.09in palette or the 3rd pass is at
+      fault is open
+- [ ] `fast_bw` on the EE02 7.09in glass (only tuned on the 13.3in)
+- [ ] `full_quick`, `faster_cool` on this glass
+
 ### ESP32 (`s3-n16r8`) — EE02 dual-CS 7.09in Spectra 6 on glass, 2026-11-25
 
 EE02 (XIAO ESP32-S3 Plus, BLE `OD1488B0`) + GDEB0709E01 1200x1600, panel_ic 0x0042, scheme 8
@@ -77,7 +121,8 @@ debug build, `photos/ee02_dualcs_*.jpg` rigcam crops). Two defects, both needed:
       grid with all six inks, then the same grid rotated 180°; every cell changed on both halves,
       ACK 39.8 / 39.9 s, 2026-11-25 (`photos/ee02_dualcs_3*`, `_4*`)
 - [ ] The generated `0x0042` default preset (PON before the frame) on this glass
-- [ ] `0x002B` EP81 Spectra 1024x576 (same D9 change) and the 13.3in T133A01 — no such panel here
+- [ ] `0x002B` EP81 Spectra 1024x576 (same D9 change) — no such panel here; the 13.3in is
+      checked on the reTerminal E1004 (section below)
 - Mode names below are the ones tested; renamed 2026-11-25 (`pll04` = `full_quick`, `hold47` =
   `changedonly`, `fastg13` = `faster_cool`, `partialmix` = `partial4ink`).
 - [x] Mode 1 `pll04`: write ACK 32.8 s vs `full` 39.8 s; dE00 [cam] vs `full` median 0.60, max

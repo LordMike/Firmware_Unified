@@ -67,3 +67,44 @@
 &gpregret2 {
 	status = "okay";
 };
+
+/*
+ * Board peripherals the firmware never uses, disabled so they draw nothing and leave their pads
+ * free. The nPM1300 is driven over the I2C pins named in the OpenDisplay config, not through the
+ * board's pmic tree, which would otherwise hold P1.17/P1.18.
+ */
+&pmic_i2c {
+	status = "disabled";
+};
+
+&pmic {
+	status = "disabled";
+};
+
+&pmic_charger {
+	status = "disabled";
+};
+
+/* Header UART on D6/D7. */
+&uart21 {
+	status = "disabled";
+};
+
+/* IMU TWIM; the IMU node is disabled above. */
+&i2c30 {
+	status = "disabled";
+};
+
+/* RGB LED PWM (P1.22/23/24); LEDs come from config GPIOs. */
+&pwm20 {
+	status = "disabled";
+};
+
+/* USB-HS; the console is uart20 or RTT. */
+&usbhs {
+	status = "disabled";
+};
+
+&pdm20 {
+	status = "disabled";
+};

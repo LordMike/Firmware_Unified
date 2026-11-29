@@ -159,10 +159,12 @@ bool od_ble_notify_handle(uint16_t conn_handle, const uint8_t *data, uint16_t le
 bool od_ble_disconnect(uint16_t conn_handle);
 
 /* Negotiated connection interval for `conn_handle`, in 1.25 ms units; 0 when unknown or the
- * handle is not connected. The central chooses it; this firmware requests none. */
+ * handle is not connected. The central chooses it; od_ble_request_fast_link() asks for
+ * 7.5-15 ms. */
 uint16_t od_ble_conn_interval_units(uint16_t conn_handle);
 
-/* Request 2M PHY + 251-octet DLE on `conn_handle`, to match the nRF target's link tuning.
+/* Request 2M PHY, 251-octet DLE and a 7.5-15 ms interval on `conn_handle`, to match the nRF
+ * target's link tuning.
  * Like nRF, the peripheral only auto-accepts what the central asks for, so without this the
  * link stays at 1M / 27 octets whenever the phone never requests better. Both requests are
  * advisory -- a peer may decline and stay where it is, which is not an error.

@@ -946,7 +946,9 @@ bool od_ble_notify_handle(uint16_t conn_handle, const uint8_t *data, uint16_t le
     return ble_gatts_notify_custom(conn_handle, s_chr_val_handle, om) == 0;
 }
 
-extern "C" void od_ble_smp_fast_link(uint16_t conn_handle)
+/* 7.5-15 ms, no latency, 4 s supervision: the same request the Nordic target makes on connect.
+ * Advisory -- the central picks the interval, and a Linux central otherwise keeps 45 ms. */
+static void request_fast_interval(uint16_t conn_handle)
 {
     const struct ble_gap_upd_params params = {
         .itvl_min = 6,               /* 7.5 ms */
@@ -957,7 +959,15 @@ extern "C" void od_ble_smp_fast_link(uint16_t conn_handle)
         .max_ce_len = 0,
     };
 
-    (void)ble_gap_update_params(conn_handle, &params);
+    int rc = ble_gap_update_params(conn_handle, &params);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "7.5-15 ms interval request rejected (rc=%d)", rc);
+    }
+}
+
+extern "C" void od_ble_smp_fast_link(uint16_t conn_handle)
+{
+    request_fast_interval(conn_handle);
 }
 
 extern "C" int od_ble_smp_notify(uint16_t conn_handle, const uint8_t *data, size_t len)
@@ -1028,7 +1038,8 @@ void od_ble_request_fast_link(uint16_t conn_handle)
     if (rc != 0) {
         ESP_LOGW(TAG, "DLE 251 request rejected (rc=%d)", rc);
     }
-    ESP_LOGD(TAG, "Requested fast link: 2M PHY + 251-octet DLE");
+    request_fast_interval(conn_handle);
+    ESP_LOGD(TAG, "Requested fast link: 2M PHY + 251-octet DLE + 7.5-15 ms interval");
 }
 
 void od_ble_link_params(uint16_t conn_handle, uint8_t *tx_phy_out, uint8_t *rx_phy_out,
