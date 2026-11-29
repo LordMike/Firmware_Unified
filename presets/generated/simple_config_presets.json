@@ -1127,7 +1127,33 @@
      "battery_sense_enable_pin": 6,
      "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
-    }
+    },
+    "sensor_data": [
+     {
+      "sensor_type": 4,
+      "instance_number": 0,
+      "bus_id": 0,
+      "i2c_addr_7bit": 68,
+      "msd_data_start_byte": 7
+     }
+    ],
+    "data_bus": [
+     {
+      "instance_number": 0,
+      "bus_type": 1,
+      "pin_1": 41,
+      "pin_2": 42,
+      "pin_3": 0,
+      "pin_4": 0,
+      "pin_5": 0,
+      "pin_6": 0,
+      "pin_7": 0,
+      "bus_speed_hz": 400000,
+      "bus_flags": 0,
+      "pullups": 3,
+      "pulldowns": 0
+     }
+    ]
    },
    "packets": [
     {
@@ -1137,6 +1163,14 @@
     {
      "id": 2,
      "body_hex": "01000801000000000000000000000000000000000000"
+    },
+    {
+     "id": 35,
+     "body_hex": "000400004407000000000000000000000000000000000000000000000000"
+    },
+    {
+     "id": 36,
+     "body_hex": "0001292a0000000000801a06000003000000000000000000000000000000"
     }
    ],
    "displays_3x": [
@@ -1145,8 +1179,8 @@
    ],
    "largest_config": {
     "display": "seeed-ed103-1872x1404-4gray",
-    "bytes": 1689,
-    "with_options": 2047
+    "bytes": 1753,
+    "with_options": 2111
    }
   },
   {
@@ -9761,6 +9795,24 @@
     }
    },
    "body_hex": "0100000000000000ffff00040000000000000000ffff0000000000000000"
+  },
+  {
+   "id": "battery-prim-3p",
+   "index": 14,
+   "name": "3 CR2450",
+   "fields": {
+    "power_option": {
+     "power_mode": 1,
+     "battery_capacity_mah": 1800,
+     "sleep_timeout_ms": 40000,
+     "tx_power": 8,
+     "sleep_flags": 0,
+     "battery_sense_flags": 0,
+     "capacity_estimator": 4,
+     "deep_sleep_time_seconds": 0
+    }
+   },
+   "body_hex": "01080700409c0800ffff00040000000000000000ffff0000000000000000"
   }
  ],
  "combinations": 840

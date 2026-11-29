@@ -85,6 +85,18 @@ battery-prim-2p:
     battery_sense_flags: 0x00
     capacity_estimator: 4
     deep_sleep_time_seconds: 0
+battery-prim-3p:
+  index: 14
+  name: "3 CR2450"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 1800
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 4
+    deep_sleep_time_seconds: 0
 battery-prim-4p:
   index: 7
   name: "4 CR2450"
