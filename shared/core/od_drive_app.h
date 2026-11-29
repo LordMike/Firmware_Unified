@@ -8,6 +8,7 @@
 #define OD_DRIVE_APP_H
 
 #include "od_color.h"
+#include "od_drive_rect.h"
 #include "od_epd_cfg.h"
 #include "od_span.h"
 
@@ -50,8 +51,9 @@ int8_t od_drive_app_temp_c(void);
  * 6 A2, 7 DU4). The mode's color_scheme (or the display's, for 0xFF) sets the frame's depth, so
  * one config serves 1-bit and 16-gray modes.
  *
- * A waveform that draws against the controller's record of the glass cannot run once that record
- * is lost (a power cut). The host is asked for the prior through the displayed etag: a START whose
+ * Which modes draw against the controller's record of the glass is the config's to say: the mode's
+ * 0xAE tail flag FAST (od_drive_rect.h). Such a mode cannot run once that record is lost (a power
+ * cut). The host is asked for the prior through the displayed etag: a START whose
  * old_etag matches is then refused ETAG_MISMATCH with the displayed etag kept, and the host sends
  * the frame the glass shows in the load-state mode (lut_slot[0] = OD_DRIVE_NATIVE_LOAD_STATE),
  * claiming the same old_etag and naming it again as END new_etag, and retries. A host that sent a
@@ -67,14 +69,17 @@ bool od_drive_app_native(void);
 /* Whether the controller can draw a frame of this scheme with this waveform (or, for
  * OD_DRIVE_NATIVE_LOAD_STATE, take it as its record of the glass). */
 bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t waveform);
-/* Whether `waveform` can be drawn now. If it needs the controller's record of the glass and that
- * is lost: false when the host claimed a prior (it is asked for it), otherwise true with
- * *waveform replaced by the controller's full refresh. */
-bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed);
+/* Whether `waveform` can be drawn now. If the mode needs the controller's record of the glass
+ * (`needs_record`) and that is lost: false when the host claimed a prior (it is asked for it) or
+ * substitution is not allowed (a rectangle), otherwise true with *waveform replaced by the
+ * controller's full refresh. */
+bool od_drive_app_native_ready(uint8_t *waveform, bool needs_record, bool prior_claimed,
+                               bool may_substitute);
 /* Panel up and the transfer state taken over for one frame of `frame`, drawn with `waveform` at
- * END. False leaves the panel down. */
+ * END: the whole panel, or `rect` (NULL = whole panel), whose frame `frame` describes. False
+ * leaves the panel down. */
 bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
-                               uint8_t waveform);
+                               uint8_t waveform, const od_drive_rect_t *rect);
 #endif
 
 #ifdef __cplusplus

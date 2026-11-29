@@ -1945,6 +1945,23 @@ writes it back from host data, so the host must be able to send the frame the gl
     LD_IMG_AREA format and DPY_AREA mode words. Mirroring and the 1-bit bit order move to the host
     through the `0x20` frame-layout fields. That is the path that lets an nRF target drive this
     panel; it needs about 150 B of RAM there, with BLE throughput as the limit.
+- **Drive-mode rectangles** (plans/PLAN_MODE_PARTIALS_2026-11-29.md): `0x0085` flag bit4 RECT
+  (`[x][y][w][h]` u16 LE after `old_etag`, claim required, never substituted) and the `0xAE` tail's
+  `mode_flags` bit1 AREA / bit2 FAST plus byte [5] `rect_align` are firmware-local
+  (`shared/core/od_drive_rect.h`, `#ifndef` fallbacks). Still to do:
+  - `../OpenDisplay_org/opendisplay-protocol`: canonise RECT, the tail (ext_version 1 with the new
+    flags and `rect_align`) and the `0xFE` load-state marker; then sync the headers, drop the
+    fallbacks, and give BG22's handler an explicit `UNSUPPORTED` for RECT in the same commit
+    (its reserved-bit mask would otherwise accept bit4);
+  - py: `show(region=...)` on top of `drive_write(rect=...)` (diff, pad to `rect_align`, crop,
+    old + new planes for a FAST sequence mode, fallback FAST → AREA → full), a capability check
+    before sending RECT, and the canonical tail fields in `drive_ext.py`;
+  - the `0x0070` FAST and `0x0076` paths on the IT8951 still pick DU/GC16 themselves, and
+    `0x0076` on sequence panels still finds its mode by the name `"partial"`; move both onto
+    the mode flags;
+  - AREA/FAST presets for one SSD16xx mono, one BWR and one BWY panel, checked on glass;
+  - `write_and_verify` reported False on the E1003 config although every length-prefixed packet
+    read back byte for byte; find which field it compares differently.
 - The record's offset (`img_buf - w*h - gap`) and the 1-bit memory mapping were measured on one
   E1003 only. The M5Paper (ED047TC1, unmirrored) is untested: if calibration finds no offset there,
   it degrades to GC16 everywhere, which is safe but slow.

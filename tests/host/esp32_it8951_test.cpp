@@ -494,6 +494,82 @@ static void test_partial(void)
     }
 }
 
+static void pack_rect16(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t *out, size_t *n)
+{
+    for (unsigned r = 0; r < h; r++) {
+        for (unsigned c = 0; c < w; c += 2u) {
+            out[(*n)++] = (uint8_t)((g_pic[y + r][x + c] << 4) | g_pic[y + r][x + c + 1u]);
+        }
+    }
+}
+
+static void pic_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool mono)
+{
+    for (unsigned r = y; r < (unsigned)y + h; r++) {
+        for (unsigned c = x; c < (unsigned)x + w; c++) {
+            g_pic[r][c] = mono ? ((rnd() & 1u) ? 15u : 0u) : (uint8_t)(rnd() & 15u);
+        }
+    }
+}
+
+/* Drive-mode rectangles (no old plane): either depth on one glass, drawn with a differential
+ * waveform against the record the last frame left, the rest of the glass untouched. */
+static void test_rect(void)
+{
+    for (unsigned m = 0; m < 2u; m++) {
+        const bool mirrored = m == 0u;
+        size_t n = 0u;
+
+        model(true, 8u, mirrored);
+        pic_random(false);
+        CHECK(draw(true, OD_IT8951_WAVE_GC16));
+
+        pic_rect(6u, 1u, 10u, 3u, false);
+        pack_rect16(6u, 1u, 10u, 3u, g_data, &n);
+        fake_esp32_log_clear();
+        CHECK(od_it8951_rect_begin(6u, 1u, 10u, 3u, true, false));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        CHECK(!od_it8951_stream_write(g_data, 1u));
+        od_it8951_refresh(OD_IT8951_WAVE_GL16);
+        CHECK(od_it8951_wait_refresh(30));
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_GL16);
+        CHECK(fake_it8951_ghosts == 0u && glass_is_pic(mirrored));
+        CHECK(od_it8951_state_valid());
+
+        n = 0u;
+        pic_rect(8u, 4u, 16u, 2u, true);
+        pack_rect(8u, 4u, 16u, 2u, g_data, &n);
+        CHECK(od_it8951_rect_begin(8u, 4u, 16u, 2u, false, false));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        od_it8951_refresh(OD_IT8951_WAVE_DU);
+        CHECK(od_it8951_wait_refresh(30));
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_DU);
+        CHECK(fake_it8951_ghosts == 0u && glass_is_pic(mirrored));
+        CHECK(fake_it8951_oob == 0u && fake_esp32_guards_intact());
+
+        /* A whole 16-gray frame after the rectangles still draws against a true record. */
+        pic_random(false);
+        CHECK(draw(true, OD_IT8951_WAVE_GL16));
+        CHECK(fake_it8951_ghosts == 0u && glass_is_pic(mirrored));
+        power_cycle();
+    }
+
+    /* Short streams do not refresh; alignment is per depth. */
+    model(true, 8u);
+    pic_random(false);
+    CHECK(draw(true, OD_IT8951_WAVE_GC16));
+    CHECK(od_it8951_rect_begin(2u, 0u, 4u, 1u, true, false));
+    CHECK(od_it8951_stream_write(g_data, 1u));
+    fake_esp32_log_clear();
+    od_it8951_refresh(OD_IT8951_WAVE_GL16);
+    CHECK(fake_esp32_last_dpy_mode() == -1);
+    CHECK(!od_it8951_rect_begin(1u, 0u, 4u, 1u, true, false));
+    CHECK(!od_it8951_rect_begin(0u, 0u, 3u, 1u, true, false));
+    CHECK(!od_it8951_rect_begin(4u, 0u, 8u, 1u, false, false));
+    CHECK(!od_it8951_rect_begin(60u, 0u, 6u, 1u, true, false));
+    power_cycle();
+}
+
 /* The record is valid only while the controller keeps its supply; a geometry change forgets
  * where it is. */
 static void test_state_validity(void)
@@ -516,9 +592,6 @@ static void test_state_validity(void)
     CHECK(od_it8951_state_known() && od_it8951_state_valid());
     panel(MW, MH - 1u, true);
     CHECK(!od_it8951_state_known() && !od_it8951_state_valid());
-    CHECK(od_it8951_needs_state(OD_IT8951_WAVE_DU) && od_it8951_needs_state(OD_IT8951_WAVE_A2));
-    CHECK(!od_it8951_needs_state(OD_IT8951_WAVE_GC16) &&
-          !od_it8951_needs_state(OD_IT8951_WAVE_INIT));
     power_cycle();
     fake_it8951_disable();
 }
@@ -536,6 +609,7 @@ int main(void)
     test_state_calibration();
     test_load_state();
     test_partial();
+    test_rect();
     test_state_validity();
     printf("esp32_it8951: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;

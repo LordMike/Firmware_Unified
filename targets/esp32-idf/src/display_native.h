@@ -7,6 +7,8 @@
 #ifndef DISPLAY_NATIVE_H
 #define DISPLAY_NATIVE_H
 
+#include "od_drive_rect.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -49,8 +51,10 @@ bool native_drive_supported(void);
 bool native_drive_temp_c(int *temp_c);
 bool native_drive_accepts(uint8_t color_scheme, uint8_t waveform);
 /* od_drive_app_native_ready (od_drive_app.h). */
-bool native_drive_ready(uint8_t *waveform, bool prior_claimed);
-bool native_drive_begin(uint8_t color_scheme, uint8_t waveform);
+bool native_drive_ready(uint8_t *waveform, bool needs_record, bool prior_claimed,
+                        bool may_substitute);
+/* A whole frame, or `rect` of the panel (NULL = whole). */
+bool native_drive_begin(uint8_t color_scheme, uint8_t waveform, const od_drive_rect_t *rect);
 /* False when the frame did not land. */
 bool native_drive_refresh(uint8_t waveform);
 

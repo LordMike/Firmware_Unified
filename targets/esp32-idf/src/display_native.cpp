@@ -205,17 +205,22 @@ bool native_drive_accepts(uint8_t color_scheme, uint8_t waveform) {
     return od_it8951_accepts(color_scheme == OD_COLOR_SCHEME_GRAY16, waveform);
 }
 
-bool native_drive_ready(uint8_t *waveform, bool prior_claimed) {
-    if (!is_it8951() || !od_it8951_needs_state(*waveform) || od_it8951_state_valid()) return true;
-    if (prior_claimed && od_it8951_state_known()) return false;
+bool native_drive_ready(uint8_t *waveform, bool needs_record, bool prior_claimed,
+                        bool may_substitute) {
+    if (!is_it8951() || !needs_record || od_it8951_state_valid()) return true;
+    if (!may_substitute || (prior_claimed && od_it8951_state_known())) return false;
     *waveform = OD_IT8951_WAVE_GC16;
     return true;
 }
 
-bool native_drive_begin(uint8_t color_scheme, uint8_t waveform) {
+bool native_drive_begin(uint8_t color_scheme, uint8_t waveform, const od_drive_rect_t *rect) {
     if (!is_it8951()) return false;
     it8951_load();
     const bool gray16 = color_scheme == OD_COLOR_SCHEME_GRAY16;
+    if (rect != nullptr) {
+        return waveform != OD_DRIVE_NATIVE_LOAD_STATE &&
+               od_it8951_rect_begin(rect->x, rect->y, rect->w, rect->h, gray16, false);
+    }
     return waveform == OD_DRIVE_NATIVE_LOAD_STATE ? od_it8951_state_begin(gray16)
                                                   : od_it8951_stream_begin(gray16);
 }

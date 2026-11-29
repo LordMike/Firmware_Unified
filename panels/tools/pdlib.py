@@ -122,8 +122,13 @@ def mode_seq(body: bytes) -> tuple[bytes, bytes]:
     return (zlib.decompress(seq, -10) if v & SEQ_COMPRESSED else seq), tail
 
 
-# 0xAE tail v1 (docs/REFRESH_MODES.md): host information, the device ignores it.
+# 0xAE tail v1 (docs/REFRESH_MODES.md). EXPERIMENTAL is host information; AREA and FAST
+# (od_drive_rect.h) are read by the device: the mode takes a rectangle, and FAST draws against
+# the prior frame (on a built-in controller, its record of the glass).
 MODE_EXPERIMENTAL = 0x01
+MODE_AREA = 0x02
+MODE_FAST = 0x04
+PARTIAL_FLAGS = {"area": MODE_AREA, "fast": MODE_FAST}
 NO_SCRUB = 0xFF
 # Stock-preset modes flagged experimental, by name -> budget_cost.
 EXPERIMENTAL_YAML_MODES = {"colour16": 1}
@@ -143,8 +148,15 @@ def custom_window(tmin: int, tmax: int, window: tuple[int, int] = CUSTOM_WINDOW_
     return lo, hi
 
 
-def mode_tail(flags: int, cost: int, scrub_before: int = NO_SCRUB) -> bytes:
-    return bytes([1, flags, cost, scrub_before])
+def mode_tail(flags: int, cost: int, scrub_before: int = NO_SCRUB, hold_mask: int | None = None,
+              rect_align: int | None = None) -> bytes:
+    """[1][flags][budget_cost][scrub_before][hold_mask][rect_align]; trailing fields optional."""
+    out = bytes([1, flags, cost, scrub_before])
+    if hold_mask is not None or rect_align is not None:
+        out += bytes([hold_mask or 0])
+    if rect_align is not None:
+        out += bytes([rect_align])
+    return out
 
 
 def lut_body(slot: int, data: bytes, instance: int = 0) -> bytes:
@@ -692,6 +704,8 @@ def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, by
         wave = IT8951_WAVE[m["waveform"]]
         body = mode_body(i, m["name"], b"", scheme=NATIVE_SCHEME[m.get("scheme", "inherit")],
                          slots=[wave], instance=instance)
+        if "partial" in m:
+            body += mode_tail(PARTIAL_FLAGS[m["partial"]], 0, rect_align=int(m.get("rect_align", 0)))
         out.append((i, PKT_MODE, body))
     return out
 

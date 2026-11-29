@@ -48,12 +48,13 @@ bool od_it8951_stream_begin(bool gray16);
 /* False when the bytes did not land: nothing open, or past the end of the frame. Also feeds the
  * load-state and partial streams below. */
 bool od_it8951_stream_write(const uint8_t *data, uint32_t len);
-/* Close the frame and refresh the whole panel with this waveform. */
+/* Close the frame and refresh the whole panel with this waveform; for an od_it8951_rect_begin
+ * stream, refresh the rectangle alone. */
 void od_it8951_refresh(uint8_t waveform);
 
-/* The controller's record of what the glass shows (display_it8951.cpp): every waveform but INIT
- * and GC16 draws against it, and it is lost whenever the controller's supply goes off. */
-bool od_it8951_needs_state(uint8_t waveform);
+/* The controller's record of what the glass shows (display_it8951.cpp): the differential
+ * waveforms draw against it, and it is lost whenever the controller's supply goes off. Which
+ * drive modes need it is the config's to say (0xAE tail FAST). */
 /* Its location is known (found on the first whole-frame refresh of this geometry). */
 bool od_it8951_state_known(void);
 /* It matches the glass now: the controller is up and nothing has cut its supply since the last
@@ -64,10 +65,13 @@ bool od_it8951_state_valid(void);
 bool od_it8951_state_begin(bool gray16);
 bool od_it8951_state_commit(void);
 
-/* A 0x0076 rectangle (x and w multiples of 8): its old plane then its new plane, 1-bit rows of
- * w / 8 bytes, through od_it8951_stream_write. The old plane goes into the record, so the refresh
- * is DU whether or not the controller was powered off; GC16 when the record's location is
- * unknown. */
+/* A rectangle at either depth through od_it8951_stream_write, in rows of the rectangle's width
+ * (1-bit: x and w multiples of 8; 16-gray: even). with_old: the stream starts with the
+ * rectangle's old plane, which goes into the record. od_it8951_refresh draws it. */
+bool od_it8951_rect_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool gray16,
+                          bool with_old);
+/* A 0x0076 rectangle: a 1-bit rect_begin with the old plane, so the refresh is DU whether or not
+ * the controller was powered off; GC16 when the record's location is unknown. */
 bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
 bool od_it8951_partial_refresh(void);
 

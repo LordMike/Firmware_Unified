@@ -114,26 +114,34 @@ bool od_drive_app_native_accepts(uint8_t scheme, uint8_t waveform)
     return (scheme == OD_COLOR_SCHEME_MONO || scheme == OD_COLOR_SCHEME_GRAY16) &&
            (waveform <= 7u || waveform == OD_DRIVE_NATIVE_LOAD_STATE);
 }
-/* Waveforms 0 (INIT) and 2 (GC16) draw from nothing; the rest need the controller to know what
- * the glass shows. g_state_known: the controller can take a prior (load-state mode). */
+/* g_state_valid: the controller's record matches the glass. g_state_known: it can take a prior
+ * (load-state mode). Which modes need the record is the config's FAST flag. */
 static bool g_state_valid = true, g_state_known = true;
-bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed)
+bool od_drive_app_native_ready(uint8_t *waveform, bool needs_record, bool prior_claimed,
+                               bool may_substitute)
 {
-    if (*waveform == 0u || *waveform == 2u || g_state_valid) {
+    if (!needs_record || g_state_valid) {
         return true;
     }
-    if (prior_claimed && g_state_known) {
+    if (!may_substitute || (prior_claimed && g_state_known)) {
         return false;
     }
     *waveform = 2u;
     return true;
 }
-bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t waveform)
+static bool g_native_has_rect;
+static od_drive_rect_t g_native_rect;
+bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t waveform,
+                               const od_drive_rect_t *rect)
 {
     g_native_adopts++;
     g_native_scheme = scheme;
     g_native_wave = waveform;
     g_native_bytes = frame->total_bytes;
+    g_native_has_rect = rect != NULL;
+    if (rect != NULL) {
+        g_native_rect = *rect;
+    }
     return true;
 }
 #endif
@@ -304,6 +312,53 @@ static void store_cfg(bool with_drive)
 }
 
 #define NACK(err, mode) ((const uint8_t[]){ RESP_NACK, RESP_DRIVE_WRITE_START, (err), (mode) }), 4u
+
+/* A v1 0xAE tail at `at`: [1][flags][budget 0][scrub none][hold none][rect_align]. Returns its
+ * length, 0 for flags 0xFF (no tail). */
+static uint16_t put_tail(uint8_t *at, uint8_t flags, uint8_t align)
+{
+    if (flags == 0xFFu) {
+        return 0u;
+    }
+    at[0] = 1u;
+    at[1] = flags;
+    at[2] = 0u;
+    at[3] = 0xFFu;
+    at[4] = 0u;
+    at[5] = align;
+    return 6u;
+}
+
+#define AREA OD_DRIVE_MODE_FLAG_AREA
+#define FAST OD_DRIVE_MODE_FLAG_FAST
+
+/* [mode][0][flags][0][0][old_etag:4 BE][x][y][w][h] (LE u16). */
+static size_t rect_start(uint8_t *b, uint8_t mode, uint8_t flags, uint32_t etag, uint16_t x,
+                         uint16_t y, uint16_t w, uint16_t h)
+{
+    size_t n = 0u;
+
+    b[n++] = mode;
+    b[n++] = 0u;
+    b[n++] = flags;
+    b[n++] = 0u;
+    b[n++] = 0u;
+    if ((flags & DRIVE_WRITE_FLAG_ETAG) != 0u) {
+        b[n++] = (uint8_t)(etag >> 24);
+        b[n++] = (uint8_t)(etag >> 16);
+        b[n++] = (uint8_t)(etag >> 8);
+        b[n++] = (uint8_t)etag;
+    }
+    if ((flags & DRIVE_WRITE_FLAG_RECT) != 0u) {
+        const uint16_t v[4] = { x, y, w, h };
+        for (unsigned i = 0; i < 4u; i++) {
+            b[n++] = (uint8_t)v[i];
+            b[n++] = (uint8_t)(v[i] >> 8);
+        }
+    }
+    return n;
+}
+#define RECT_CLAIM (DRIVE_WRITE_FLAG_ETAG | DRIVE_WRITE_FLAG_RECT)
 
 /* -------------------------------------------------------------------------------- tests -- */
 
@@ -746,31 +801,205 @@ static void test_start_etag(void)
     }
 }
 
-#if OD_DRIVE_NATIVE
-/* 16x4 MONO display 0 on a built-in controller: no 0xB1, modes with no sequence whose
- * lut_slot[0] is the waveform. 0 "gc16" (inherit, wave 2), 1 "gray" (GRAY16, wave 3),
- * 2 "warm" (wave 1, [25..30] SUBSTITUTE), 3 "seq" (carries a sequence), 4 "bwr" (BWR),
- * 5 "wave9" (waveform 9), 6 "du" (wave 1), 7 "load" (load-state). */
-static void store_native_cfg(void)
+/* 16x4 MONO display 0, sequence modes with tails: 0 "full" (AREA, no WINDOW step), 1 "area"
+ * (AREA, WINDOW 0x44 [x0/8][x1/8]), 2 "fast" (FAST: WINDOW, old plane to 0x26, new to 0x24),
+ * 3 "multi" (AREA, two passes), 4 "plain" (WINDOW, no tail), 5 "fast2" (FAST, two passes),
+ * 6 "hot" (AREA, [40..50] SUBSTITUTE). */
+static void store_rect_cfg(void)
 {
-    const struct { const char *name; uint8_t scheme, wave; int8_t lo, hi; uint8_t pol; uint8_t seq; }
+    static const uint8_t seq_nowin[] = { 1, 0x24, 0, 3, 1, 0x20, 0, 1 };
+    static const uint8_t seq_area[] = { 0, 0x0C, 3, 0, 0x44, 1, 0x08, 1, 0x09,
+                                        1, 0x24, 0, 3, 1, 0x20, 0, 1 };
+    static const uint8_t seq_fast[] = { 0, 0x0C, 3, 0, 0x44, 1, 0x08, 1, 0x09,
+                                        1, 0x26, 0, 7, 0, 2,
+                                        0, 0x0C, 3, 0, 0x44, 1, 0x08, 1, 0x09,
+                                        1, 0x24, 0, 7, 1, 2, 1, 0x20, 0, 1 };
+    static const uint8_t panel[13] = { 0, 0x01, 0x01, 0x64, 0x00, 0, 0, 0, 1, 2, 3, 0, 7 };
+    const struct { const char *name; uint8_t passes; int8_t lo, hi; uint8_t pol;
+                   const uint8_t *s; uint16_t n; uint8_t flags; }
     m[] = {
-        { "gc16", 0xFFu, 2u, 0, 0, 0, 0u },
-        { "gray", OD_COLOR_SCHEME_GRAY16, 3u, 0, 0, 0, 0u },
-        { "warm", 0xFFu, 1u, 25, 30, OD_DRIVE_TEMP_SUBSTITUTE, 0u },
-        { "seq", 0xFFu, 1u, 0, 0, 0, 3u },
-        { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u },
-        { "wave9", 0xFFu, 9u, 0, 0, 0, 0u },
-        { "du", 0xFFu, 1u, 0, 0, 0, 0u },
-        { "load", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u },
+        { "full", 1u, 0, 0, 0, seq_nowin, sizeof seq_nowin, AREA },
+        { "area", 1u, 0, 0, 0, seq_area, sizeof seq_area, AREA },
+        { "fast", 1u, 0, 0, 0, seq_fast, sizeof seq_fast, FAST },
+        { "multi", 2u, 0, 0, 0, seq_area, sizeof seq_area, AREA },
+        { "plain", 1u, 0, 0, 0, seq_area, sizeof seq_area, 0xFFu },
+        { "fast2", 2u, 0, 0, 0, seq_fast, sizeof seq_fast, FAST },
+        { "hot", 1u, 40, 50, OD_DRIVE_TEMP_SUBSTITUTE, seq_area, sizeof seq_area, AREA },
     };
     fx_cfg_t c;
 
     g_disp = fx_display(0u, 16u, 4u, 0u);
     fx_cfg_begin(&c, 1u);
     fx_cfg_legacy_head(&c, &g_disp);
-    for (uint8_t i = 0; i < 8u; i++) {
-        memset(g_b, 0, 40u);
+    fx_cfg_ext(&c, OD_PKT_DISPLAY_PANEL, panel, sizeof panel);
+    for (uint8_t i = 0; i < 7u; i++) {
+        uint16_t n;
+
+        memset(g_b, 0, sizeof g_b);
+        g_b[1] = i;
+        strncpy((char *)&g_b[2], m[i].name, 12u);
+        g_b[14] = 0xFFu;
+        g_b[15] = m[i].passes;
+        g_b[16] = (uint8_t)m[i].lo;
+        g_b[17] = (uint8_t)m[i].hi;
+        g_b[18] = m[i].pol;
+        memset(&g_b[19], 0xFF, 8u);
+        g_b[35] = (uint8_t)m[i].n;
+        memcpy(&g_b[37], m[i].s, m[i].n);
+        n = (uint16_t)(37u + m[i].n);
+        n = (uint16_t)(n + put_tail(&g_b[n], m[i].flags, 0u));
+        fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, n);
+    }
+    fx_cfg_finish(&c);
+    fx_cfg_store(&c);
+}
+
+static void test_start_rect(void)
+{
+    uint8_t b[24];
+    size_t n;
+
+    store_rect_cfg();
+    g_temp = OD_DRIVE_TEMP_UNKNOWN;
+#if !OD_EPD_WITH_WINDOW
+    CASE("rect: a build without WINDOW/FILL refuses every rectangle UNSUPPORTED, nothing touched");
+    {
+        const unsigned ups = g_ups;
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 1u)));
+        CHECK(g_ups == ups);
+    }
+    od_drive_app_abort();
+    od_xfer_reset();
+    return;
+#endif
+
+    CASE("rect: AREA mode, claimed: the rectangle frame at the mode's scheme, window programmed");
+    {
+        const uint8_t ack[5] = { RESP_ACK, RESP_DRIVE_WRITE_START, 1u, 1u, 0x7Fu };
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_OK && reply_is(ack, 5u));
+        CHECK(g_streaming && g_stream.total_bytes == 2u && g_stream.passes == 1u);
+        CHECK(strstr(fx_trace, "C 44\nD 01 01\n") != NULL);   /* x0/8 = 1, x1/8 = 15/8 = 1 */
+        CHECK(g_displayed_etag == 0u);
+    }
+    CASE("rect: without a claim (no ETAG, or old_etag 0) is BAD_ARGS, nothing touched");
+    {
+        const unsigned ups = g_ups;
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, DRIVE_WRITE_FLAG_RECT, 0u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+        n = rect_start(b, 1u, RECT_CLAIM, 0u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+        CHECK(g_ups == ups && g_displayed_etag == 0x11223344u);
+    }
+    CASE("rect: a stale claim is ETAG_MISMATCH; a short rectangle BAD_ARGS");
+    {
+        g_displayed_etag = 0x55667788u;
+        n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 1u)));
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n - 1u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+    }
+    CASE("rect: FAST streams old + new planes of the rectangle");
+    {
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 2u, RECT_CLAIM, 0x11223344u, 0u, 0u, 16u, 4u);
+        CHECK(start(b, n) == OD_CMD_OK && g_stream.total_bytes == 16u);
+    }
+    CASE("rect: every pass of a multi-pass AREA mode takes the rectangle");
+    {
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 3u, RECT_CLAIM, 0x11223344u, 8u, 0u, 8u, 4u);
+        CHECK(start(b, n) == OD_CMD_OK && g_stream.passes == 2u && g_stream.total_bytes == 8u);
+    }
+    CASE("rect: a mode without AREA/FAST, or FAST over two passes: UNSUPPORTED");
+    {
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 4u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 4u)));
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 5u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 5u)));
+    }
+    CASE("rect: an AREA mode whose sequence has no WINDOW step: SEQ_UNSUPPORTED");
+    {
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 0u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 0u)));
+    }
+    CASE("rect: off the panel, empty, or off the 8-pixel default alignment: BAD_ARGS");
+    {
+        const uint16_t bad[][4] = { { 8u, 0u, 16u, 1u }, { 0u, 3u, 8u, 2u }, { 0u, 0u, 0u, 1u },
+                                    { 4u, 0u, 8u, 1u }, { 0u, 0u, 12u, 1u } };
+        for (unsigned i = 0; i < 5u; i++) {
+            g_displayed_etag = 0x11223344u;
+            n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, bad[i][0], bad[i][1], bad[i][2],
+                           bad[i][3]);
+            CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+        }
+    }
+    CASE("rect: never substituted: out of window with SUBSTITUTE is TEMP_RANGE");
+    {
+        g_temp = 20;
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 6u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_TEMP_RANGE, 6u)));
+        g_temp = OD_DRIVE_TEMP_UNKNOWN;
+    }
+    CASE("rect: a non-linear frame layout: UNSUPPORTED");
+    {
+        g_disp.frame_scan = 1u;
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        CHECK(start(b, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 1u)));
+        g_disp.frame_scan = 0u;
+    }
+    CASE("rect: compressed, uncompressed_size follows the rectangle");
+    {
+        g_displayed_etag = 0x11223344u;
+        n = rect_start(b, 1u, RECT_CLAIM | DRIVE_WRITE_FLAG_COMPRESSED, 0x11223344u, 8u, 1u, 8u,
+                       2u);
+        b[n++] = 2u; b[n++] = 0u; b[n++] = 0u; b[n++] = 0u;
+        CHECK(start(b, n) == OD_CMD_OK && g_stream.total_bytes == 2u);
+    }
+    od_drive_app_abort();
+    od_xfer_reset();
+}
+
+#if OD_DRIVE_NATIVE
+/* 16x4 MONO display 0 on a built-in controller: no 0xB1, modes with no sequence whose
+ * lut_slot[0] is the waveform. 0 "gc16" (inherit, wave 2, AREA), 1 "gray" (GRAY16, wave 3,
+ * FAST, align 2), 2 "warm" (wave 1, [25..30] SUBSTITUTE, FAST), 3 "seq" (carries a sequence),
+ * 4 "bwr" (BWR), 5 "wave9" (waveform 9), 6 "du" (wave 1, FAST), 7 "load" (load-state),
+ * 8 "notail" (wave 1, no tail: needs no record). */
+static void store_native_cfg(void)
+{
+    const struct { const char *name; uint8_t scheme, wave; int8_t lo, hi; uint8_t pol; uint8_t seq;
+                   uint8_t flags, align; }
+    m[] = {
+        { "gc16", 0xFFu, 2u, 0, 0, 0, 0u, AREA, 0u },
+        { "gray", OD_COLOR_SCHEME_GRAY16, 3u, 0, 0, 0, 0u, FAST, 2u },
+        { "warm", 0xFFu, 1u, 25, 30, OD_DRIVE_TEMP_SUBSTITUTE, 0u, FAST, 0u },
+        { "seq", 0xFFu, 1u, 0, 0, 0, 3u, 0xFFu, 0u },
+        { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u, 0xFFu, 0u },
+        { "wave9", 0xFFu, 9u, 0, 0, 0, 0u, 0xFFu, 0u },
+        { "du", 0xFFu, 1u, 0, 0, 0, 0u, FAST, 0u },
+        { "load", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u, 0xFFu, 0u },
+        { "notail", 0xFFu, 1u, 0, 0, 0, 0u, 0xFFu, 0u },
+    };
+    fx_cfg_t c;
+
+    g_disp = fx_display(0u, 16u, 4u, 0u);
+    fx_cfg_begin(&c, 1u);
+    fx_cfg_legacy_head(&c, &g_disp);
+    for (uint8_t i = 0; i < 9u; i++) {
+        uint16_t n = (uint16_t)(37u + m[i].seq);
+
+        memset(g_b, 0, 64u);
         g_b[1] = i;
         strncpy((char *)&g_b[2], m[i].name, 12u);
         g_b[14] = m[i].scheme;
@@ -781,7 +1010,8 @@ static void store_native_cfg(void)
         memset(&g_b[19], 0xFF, 8u);
         g_b[19] = m[i].wave;
         g_b[35] = m[i].seq;
-        fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, 37u + m[i].seq);
+        n = (uint16_t)(n + put_tail(&g_b[n], m[i].flags, m[i].align));
+        fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, n);
     }
     fx_cfg_finish(&c);
     fx_cfg_store(&c);
@@ -824,10 +1054,10 @@ static void test_native(void)
     CASE("native: a mode with a sequence is SEQ_UNSUPPORTED, an unknown mode BAD_MODE");
     {
         const uint8_t b3[5] = { 3, 0, 0, 0, 0 };
-        const uint8_t b9[5] = { 9, 0, 0, 0, 0 };
+        const uint8_t b9[5] = { 9 + 6, 0, 0, 0, 0 };
         const unsigned adopts = g_native_adopts;
         CHECK(start(b3, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 3u)));
-        CHECK(start(b9, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_MODE, 9u)));
+        CHECK(start(b9, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_MODE, 15u)));
         CHECK(g_native_adopts == adopts);
     }
     CASE("native: a scheme or waveform the controller lacks: SEQ_UNSUPPORTED");
@@ -893,6 +1123,67 @@ static void test_native(void)
         CHECK(start(b, sizeof b) == OD_CMD_OK && g_native_wave == 2u);
         g_state_known = true;
     }
+    CASE("native: a mode the config does not mark FAST needs no record: drawn as asked");
+    {
+        const uint8_t b[9] = { 8, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(b, sizeof b) == OD_CMD_OK && g_native_wave == 1u);
+    }
+    CASE("native rect: AREA, warm or not, at the display's depth: 1 byte x 2 rows");
+    {
+        uint8_t r[24];
+        const size_t n = rect_start(r, 0u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_OK && g_native_wave == 2u && g_native_bytes == 2u);
+        CHECK(g_native_has_rect && g_native_rect.x == 8u && g_native_rect.y == 1u &&
+              g_native_rect.w == 8u && g_native_rect.h == 2u);
+    }
+    CASE("native rect: a 16-gray FAST mode, warm, on its 2-pixel alignment: 3 bytes x 1 row");
+    {
+        uint8_t r[24];
+        const size_t n = rect_start(r, 1u, RECT_CLAIM, 0x11223344u, 2u, 3u, 6u, 1u);
+        g_state_valid = true;
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_OK && g_native_scheme == OD_COLOR_SCHEME_GRAY16);
+        CHECK(g_native_wave == 3u && g_native_bytes == 3u && g_native_has_rect);
+    }
+    CASE("native rect: FAST with the record lost asks, even where a whole frame would substitute");
+    {
+        uint8_t r[24];
+        const size_t n = rect_start(r, 6u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        const unsigned adopts = g_native_adopts;
+        g_state_valid = false;
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 6u)));
+        CHECK(g_displayed_etag == 0x11223344u);
+        g_state_known = false;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 6u)));
+        CHECK(g_native_adopts == adopts);
+        g_state_known = true;
+        g_state_valid = true;
+    }
+    CASE("native rect: SUBSTITUTE out of window is TEMP_RANGE; load-state UNSUPPORTED");
+    {
+        uint8_t r[24];
+        size_t n = rect_start(r, 2u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        g_temp = 20;
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_TEMP_RANGE, 2u)));
+        g_temp = OD_DRIVE_TEMP_UNKNOWN;
+        n = rect_start(r, 7u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 7u)));
+    }
+    CASE("native rect: a mode with no flags UNSUPPORTED; off its alignment BAD_ARGS");
+    {
+        uint8_t r[24];
+        size_t n = rect_start(r, 8u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 8u)));
+        n = rect_start(r, 1u, RECT_CLAIM, 0x11223344u, 1u, 0u, 6u, 1u);
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+    }
     g_state_valid = true;
     od_drive_app_abort();
     od_xfer_reset();
@@ -910,6 +1201,7 @@ int main(void)
     test_start_panel_failures();
     test_start_sizes();
     test_start_etag();
+    test_start_rect();
     test_spi_raw();
     printf("drive_cmd: %u known bugs\n", fx_xfail_count);
 #if OD_DRIVE_NATIVE

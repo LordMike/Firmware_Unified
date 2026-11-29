@@ -73,7 +73,6 @@
 #define STATE_GAP_MAX   32u
 #define MEM_BURST_MAX   4096u
 #define STATE_WHITE     0xFFu
-#define IMG_WHITE       0xF0u
 #define HRDY_TIMEOUT_US 3000000
 #define LUT_TIMEOUT_US  30000000
 
@@ -105,7 +104,8 @@ static uint8_t *s_wide;
 static size_t s_wide_cap;
 
 /* What the open stream fills: the image buffer (a frame to draw), the record of the glass (the
- * load-state mode), or a 0x0076 rectangle (old plane to the record, new plane to the image). */
+ * load-state mode), or a rectangle (an optional old plane to the record, the new plane to the
+ * image buffer, both at 8 bpp). */
 enum stream_kind { STREAM_IMAGE, STREAM_STATE, STREAM_PARTIAL };
 
 /* -1 until state_calibrate finds the record's offset below img_buf - w * h; -2 when it cannot. */
@@ -119,8 +119,9 @@ static size_t s_cal_cap;
 static bool s_cal_have;
 static uint16_t s_cal_y;
 
-/* The 0x0076 rectangle, in panel coordinates. */
+/* The rectangle, in panel coordinates, and whether its stream starts with an old plane. */
 static uint16_t s_px, s_py, s_pw, s_ph;
+static bool s_rect_old;
 
 /* The frame being loaded: its kind, depth, row pitch and progress. */
 static uint8_t s_kind;
@@ -595,14 +596,20 @@ static void display_area(uint16_t mode)
     display_rect(0u, 0u, s_w, s_h, mode);
 }
 
-/* A rectangle row in wire order (1-bit, MSB the leftmost pixel, 1 white) as the controller
- * stores it, one byte per pixel, mirrored like every other row. */
-static void expand_rect_row(const uint8_t *row, uint8_t *out, uint8_t white)
+/* A rectangle row in wire order (1-bit: MSB the leftmost pixel, 1 white; 16-gray: high nibble
+ * first) as the controller stores it, one byte per pixel, mirrored like every other row: gray g
+ * is g << 4 in the image buffer and g * 0x11 in the record. */
+static void expand_rect_row(const uint8_t *row, uint8_t *out, bool record)
 {
     for (uint32_t gx = 0u; gx < s_pw; gx++) {
-        const bool on = ((row[gx >> 3] >> (7u - (gx & 7u))) & 1u) != 0u;
+        uint8_t g;
 
-        out[s_mirrored ? s_pw - 1u - gx : gx] = on ? white : 0u;
+        if (s_stream_gray16) {
+            g = (gx & 1u) != 0u ? (uint8_t)(row[gx >> 1] & 0x0Fu) : (uint8_t)(row[gx >> 1] >> 4);
+        } else {
+            g = ((row[gx >> 3] >> (7u - (gx & 7u))) & 1u) != 0u ? 15u : 0u;
+        }
+        out[s_mirrored ? s_pw - 1u - gx : gx] = record ? (uint8_t)(g * 0x11u) : (uint8_t)(g << 4);
     }
 }
 
@@ -613,7 +620,7 @@ static uint16_t rect_mem_x(void)
 
 static uint32_t stream_rows(void)
 {
-    return s_kind == STREAM_PARTIAL ? 2u * (uint32_t)s_ph : s_h;
+    return s_kind == STREAM_PARTIAL ? (s_rect_old ? 2u : 1u) * (uint32_t)s_ph : s_h;
 }
 
 /* Waveforms are chosen by temperature, so this is sent before every refresh. */
@@ -630,11 +637,11 @@ static void apply_temperature(void)
 static void flush_row(void)
 {
     if (s_kind == STREAM_PARTIAL) {
-        const bool old = s_rows_sent < s_ph;
-        const uint32_t y = s_py + (old ? s_rows_sent : s_rows_sent - s_ph);
+        const bool old = s_rect_old && s_rows_sent < s_ph;
+        const uint32_t y = s_py + (s_rect_old && !old ? s_rows_sent - s_ph : s_rows_sent);
 
         if (!old || s_state_gap >= 0) {
-            expand_rect_row(s_row, s_wide, old ? STATE_WHITE : IMG_WHITE);
+            expand_rect_row(s_row, s_wide, old);
             mem_write((old ? state_base() : s_img_buf) + y * s_w + rect_mem_x(), s_wide, s_pw);
         }
         s_rows_sent++;
@@ -726,7 +733,7 @@ static void stream_open(uint8_t kind, bool gray16)
     s_stream_gray16 = gray16;
     s_cal_have = false;
     if (kind == STREAM_PARTIAL) {
-        s_pitch = (uint16_t)(s_pw / 8u);
+        s_pitch = (uint16_t)(gray16 ? s_pw / 2u : s_pw / 8u);
         set_running(true);
         wait_lut();
     } else {
@@ -761,10 +768,32 @@ static void stream_append(const uint8_t *data, uint32_t len)
     }
 }
 
+/* The streamed rectangle, refreshed alone. The record under it follows the glass, so its
+ * validity is unchanged. */
+static bool rect_refresh(uint8_t waveform)
+{
+    if (!s_streaming || s_kind != STREAM_PARTIAL || s_row_fill != 0u ||
+        s_rows_sent != stream_rows()) {
+        return false;
+    }
+    s_streaming = false;
+    /* The rectangle sits in the image buffer at 8 bpp: the 1-bit read mode must be off. */
+    write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) & ~(1u << 2)));
+    apply_temperature();
+    display_rect(rect_mem_x(), s_py, s_pw, s_ph, waveform);
+    wait_hrdy();
+    wait_lut();
+    return !s_timed_out;
+}
+
 static void refresh(uint8_t waveform)
 {
     const bool gray16 = s_stream_gray16;
 
+    if (s_streaming && s_kind == STREAM_PARTIAL) {
+        (void)rect_refresh(waveform);
+        return;
+    }
     if (!s_streaming || s_kind != STREAM_IMAGE) {
         return;
     }
@@ -932,11 +961,6 @@ extern "C" void od_it8951_mark_hw_deinitialized(void)
     s_state_valid = false;
 }
 
-extern "C" bool od_it8951_needs_state(uint8_t waveform)
-{
-    return waveform != OD_IT8951_WAVE_INIT && waveform != OD_IT8951_WAVE_GC16;
-}
-
 extern "C" bool od_it8951_state_known(void) { return s_state_gap >= 0; }
 
 extern "C" bool od_it8951_state_valid(void) { return s_hw_ready && s_state_valid; }
@@ -960,35 +984,36 @@ extern "C" bool od_it8951_state_commit(void)
     return s_state_valid;
 }
 
-extern "C" bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+/* Memory bursts move 16-bit words, so the rectangle's memory columns must be even: x and w
+ * multiples of the depth's pixels per byte, and even (mirroring keeps that on an even panel). */
+extern "C" bool od_it8951_rect_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool gray16,
+                                     bool with_old)
 {
-    if (w == 0u || h == 0u || (x & 7u) != 0u || (w & 7u) != 0u || (uint32_t)x + w > s_w ||
-        (uint32_t)y + h > s_h || !hw_ready()) {
+    const uint16_t align = gray16 ? 2u : 8u;
+
+    if (w == 0u || h == 0u || (x % align) != 0u || (w % align) != 0u ||
+        (uint32_t)x + w > s_w || (uint32_t)y + h > s_h ||
+        (s_mirrored && ((s_w - x - w) & 1u) != 0u) || !hw_ready()) {
         return false;
     }
     s_px = x;
     s_py = y;
     s_pw = w;
     s_ph = h;
-    stream_open(STREAM_PARTIAL, false);
+    s_rect_old = with_old;
+    stream_open(STREAM_PARTIAL, gray16);
     return true;
+}
+
+extern "C" bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    return od_it8951_rect_begin(x, y, w, h, false, true);
 }
 
 extern "C" bool od_it8951_partial_refresh(void)
 {
-    if (!s_hw_ready || !s_streaming || s_kind != STREAM_PARTIAL || s_row_fill != 0u ||
-        s_rows_sent != stream_rows()) {
-        return false;
-    }
-    s_streaming = false;
-    /* The rectangle sits in the image buffer at 8 bpp: the 1-bit read mode must be off. */
-    write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) & ~(1u << 2)));
-    apply_temperature();
-    display_rect(rect_mem_x(), s_py, s_pw, s_ph,
-                 s_state_gap >= 0 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
-    wait_hrdy();
-    wait_lut();
-    return !s_timed_out;
+    return s_hw_ready &&
+           rect_refresh(s_state_gap >= 0 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
 }
 
 extern "C" void od_it8951_release_bus(void)

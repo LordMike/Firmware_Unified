@@ -1071,7 +1071,7 @@ enum NativeXferMode : uint8_t {
     NATIVE_XFER_IDLE = 0,
     NATIVE_XFER_FULL,
     NATIVE_XFER_PARTIAL,
-    NATIVE_XFER_DRIVE,     /* CMD_DRIVE_WRITE_START: one whole frame, drawn with `waveform` */
+    NATIVE_XFER_DRIVE,     /* CMD_DRIVE_WRITE_START: a frame or a rectangle, drawn with `waveform` */
 };
 
 struct NativeXferState {
@@ -1222,19 +1222,27 @@ extern "C" bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t wavefo
     return native_drive_accepts(color_scheme, waveform);
 }
 
-extern "C" bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed) {
-    return native_drive_ready(waveform, prior_claimed);
+extern "C" bool od_drive_app_native_ready(uint8_t *waveform, bool needs_record,
+                                          bool prior_claimed, bool may_substitute) {
+    return native_drive_ready(waveform, needs_record, prior_claimed, may_substitute);
 }
 
 extern "C" bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
-                                          uint8_t waveform) {
+                                          uint8_t waveform, const od_drive_rect_t *rect) {
     if (frame == nullptr || frame->total_bytes == 0u) return false;
     touchSuspendForUpload();
     nativeXfer.mode = NATIVE_XFER_DRIVE;
     nativeXfer.total_bytes = frame->total_bytes;
     nativeXfer.waveform = waveform;
     displayRailAcquire();
-    if (!native_drive_begin(color_scheme, waveform) || native_init_failed()) {
+    nativeXfer.x = nativeXfer.y = nativeXfer.width = nativeXfer.height = 0u;
+    if (rect != nullptr) {
+        nativeXfer.x = rect->x;
+        nativeXfer.y = rect->y;
+        nativeXfer.width = rect->w;
+        nativeXfer.height = rect->h;
+    }
+    if (!native_drive_begin(color_scheme, waveform, rect) || native_init_failed()) {
         od_log_error("display: drive frame refused, built-in driver not ready");
         memset(&nativeXfer, 0, sizeof(nativeXfer));
         displayRailRelease(false);
@@ -1294,7 +1302,13 @@ static bool nativeRefresh(uint8_t mode) {
                     nativeXfer.width, nativeXfer.height);
         ok = native_partial_refresh(mode);
     } else if (nativeXfer.mode == NATIVE_XFER_DRIVE) {
-        od_log_info("EPD refresh: drive, waveform %u", (unsigned)nativeXfer.waveform);
+        if (nativeXfer.width != 0u) {
+            od_log_info("EPD refresh: drive, waveform %u, rect %u,%u %ux%u",
+                        (unsigned)nativeXfer.waveform, nativeXfer.x, nativeXfer.y,
+                        nativeXfer.width, nativeXfer.height);
+        } else {
+            od_log_info("EPD refresh: drive, waveform %u", (unsigned)nativeXfer.waveform);
+        }
         ok = native_drive_refresh(nativeXfer.waveform) && native_wait_refresh(60);
     } else {
         od_log_info("EPD refresh: %s (mode=%u)", mode == 1u ? "FAST" : "FULL",

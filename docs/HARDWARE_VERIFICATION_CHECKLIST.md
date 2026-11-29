@@ -1536,6 +1536,16 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
       the prior. py claimed A, was asked, sent A in `load`, retried: 16.6 s end to end, clean by eye.
 - [x] Stale prior refused: after a reset (boot screen drawn over A), `show du` claiming A raised
       `DriveEtagMismatchError` at the load-state write; nothing drawn, no record loaded.
+- [x] **Drive-mode rectangles (`0x0085` RECT, mode flags from the `0xAE` tail)** (2026-11-29).
+      One GRAY16 config, `screen_timeout_seconds` 0 (cold before every frame), host script over
+      py's `drive_write(rect=...)`. All clean by eye, nothing outside the rectangles changed:
+      - `gray16` full frame A (GC16, 14.0 s);
+      - `gl16` (FAST) 16-gray rectangle (400,300) 600x400: asked, A loaded in `load` (17.1 s),
+        retry 4.2 s;
+      - `du` (FAST) 1-bit rectangle (1104,696) 480x400 on the same config: asked, the composite
+        loaded (20.8 s), retry 1.3 s;
+      - `full` (AREA, GC16) rectangle (200,960) 400x320: no ask, 4.5 s.
+- [ ] Rectangles on a warm controller (no ask), and A2/DU4/GLR16/GLD16 rectangles.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
