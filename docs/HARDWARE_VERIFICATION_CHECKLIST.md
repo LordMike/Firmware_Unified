@@ -154,12 +154,34 @@ debug build, `photos/ee02_dualcs_*.jpg` rigcam crops). Two defects, both needed:
 
 ### EFR32BG22 (`efr32bg22-slc`) — drive-mode rectangles, WINDOW/FILL on (2026-11-29)
 
-Host-tested and built only (release image text 229,344 B, heap margin +1,216 B). Nothing below
-has run on a board.
-- [ ] A sequence mode's whole frame unchanged with `OD_EPD_WITH_WINDOW=1` (boot screen, `0x0070`,
-      `0x0085`), on one unit.
-- [ ] `0x0085` RECT on a mode with an AREA or FAST tail; needs such a preset first
-      (docs/FOLLOWUPS.md § Drive-mode rectangles).
+Release image `39eed55` (gbl sha256 `b74dc837…`, heap 10,816 B, margin +1,216 B), BLE OTA through
+the AppLoader. Unit **OD18FCAA** (M3 2.9" BWRY, 168x384, JD controller), its `ep29yr_bwry` config
+with two test edits: `partial_bw`'s fixed full-panel `0x83` replaced by a WINDOW step building
+`0x83 [x0][x1][y0][y1] 01` (hi/lo, inclusive) from the rectangle, tail AREA, `rect_align` 8; and
+mode 4 `win_full`, the stock `full` sequence with the same WINDOW `0x83` before `0x10`, tail AREA.
+`colour16`'s mode packet removed for room (3,010 B of 3,120). Both sequences replayed offline
+first (`tests/panels/harness/od_epd_replay.c`): rectangle (8,100,80,40) emits
+`83 00 08 00 57 00 64 00 8b 01`, and mode 0's bus trace is byte-identical to the stored config's.
+Judged by eye (Jonas), 26-27 C.
+- [x] A sequence mode's whole frame unchanged with `OD_EPD_WITH_WINDOW=1`: `full` K/W/Y/R
+      quadrants in place, 20.9 s.
+- [x] `partial_bw` whole panel through the WINDOW `0x83` (window = panel): white band with text
+      over Y/R, the rest held, 3.0 s.
+- [x] `0x0085` RECT, `partial_bw` (8,100,80,40), 800 B on the wire, hold codes for unchanged
+      pixels: white box with text inside the K quadrant, nothing outside it changed, 2.5 s.
+- [x] `0x0085` RECT, `win_full` (96,40,64,60), stock colour waveform, 960 B: K/Y/R bars and text
+      in the box, **only the box flashed**, 20.4 s. The JD `0x83` partial window limits the
+      refresh to the window for the stock colour waveform too, so AREA is valid on this
+      controller.
+- [ ] Held K outside a rectangle over many updates on this unit (it fades under whole-panel
+      `partial_bw`, § BWRY 2.9" `partial_bw` on OD18FCAA).
+- [ ] Rectangles at other alignments (x/w multiples of 4, the 2bpp byte), at the panel edges, and
+      FAST (no FAST mode on this panel yet).
+- [ ] A preset carrying the windowed modes (`panels.yaml` / refresh_modes), not a hand-edited
+      config.
+- ODF4DA34 (M3 2.9" BWRY, was 3.0.0 `be5fa61`) took the same image and test config and drew a
+  `full` frame (20.7 s ACK), unseen: the unit could not be found on the bench. Its original config
+  is backed up outside the repo.
 
 ### EFR32BG22 (`efr32bg22-slc`) — 3.0 rollout on six units, 2026-11-13
 
