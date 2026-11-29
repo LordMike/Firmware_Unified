@@ -1531,6 +1531,11 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
 - [x] Legacy FAST on a cold controller runs GC16 (log line), clean by eye.
 - [x] Load-state from a 1-bit prior (MONO config): GC16 1-bit frame A, DU B claiming it refused,
       A in `loadbw` (6.3 s), DU retry (3.0 s) clean by eye. The 1-bit record mapping holds.
+- [x] **The asking flow through py's `show()`** (fork branch `local/presets-test`, presets from
+      this branch, schema minor 6), cold controller: `gray16` frame A, then `du` frame B with A as
+      the prior. py claimed A, was asked, sent A in `load`, retried: 16.6 s end to end, clean by eye.
+- [x] Stale prior refused: after a reset (boot screen drawn over A), `show du` claiming A raised
+      `DriveEtagMismatchError` at the load-state write; nothing drawn, no record loaded.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.

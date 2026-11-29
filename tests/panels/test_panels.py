@@ -585,14 +585,42 @@ class NativeControllers(unittest.TestCase):
         self.assertEqual({e["panel_ic_type"] for e in nc.values()}, set(self.WANT))
         for key, e in nc.items():
             self.assertEqual(key, "0x%04X" % e["panel_ic_type"])
-            (pk,) = e["packets"]
+            pk = e["packets"][0]
             b = bytes.fromhex(pk["body_hex"])
             self.assertEqual((pk["id"], pk["number"], len(b)), (0xB3, 0, 12), key)
-            self.assertEqual(e["framed_hex"], P.frame(0, 0xB3, b).hex(), key)
+            self.assertEqual(e["framed_hex"],
+                             "".join(P.frame(p["number"], p["id"], bytes.fromhex(p["body_hex"])).hex()
+                                     for p in e["packets"]), key)
             self.assertEqual((b[0], b[1], b[6], b[11]), (0, 0, 0x7F, 0), key)
             got = (b[2], b[3], b[4] | b[5] << 8, b[7], b[8], b[9], b[10])
             self.assertEqual(got, self.WANT[e["panel_ic_type"]], key)
             self.assertNotIn(key, PRESETS["panels"])
+
+    # The E1003 carries native modes; every other native board only its 0xB3.
+    MODES = {3000: 12, 3001: 12}
+
+    def test_native_modes(self):
+        for key, e in PRESETS["native_controllers"].items():
+            modes = e["packets"][1:]
+            self.assertEqual(len(modes), self.MODES.get(e["panel_ic_type"], 0), key)
+            names = set()
+            for i, pk in enumerate(modes):
+                b = bytes.fromhex(pk["body_hex"])
+                name = b[2:14].rstrip(b"\0").decode()
+                with self.subTest(key=key, mode=name):
+                    self.assertEqual((pk["id"], pk["number"], b[0], b[1]), (0xAE, i, 0, i))
+                    self.assertEqual(len(b), 37)                     # head only: seq_len 0
+                    self.assertEqual(b[35:37], b"\0\0")
+                    self.assertEqual(b[15], 1)                       # one pass
+                    self.assertIn(b[14], (0xFF, 0, 6))               # inherit, MONO, GRAY16
+                    self.assertTrue(b[19] <= 7 or b[19] == 0xFE, b[19])
+                    self.assertEqual(b[20:27], b"\xff" * 7)
+                    self.assertNotIn(name, ("fast", "partial"))     # reserved host names
+                    names.add(name)
+            if modes:
+                first = bytes.fromhex(modes[0]["body_hex"])
+                self.assertEqual((first[14], first[19]), (0xFF, 2), key)   # mode 0: GC16, 0x20's scheme
+                self.assertTrue({"load", "loadbw"} <= names, key)
 
 
 class Nrf52811Presets(unittest.TestCase):

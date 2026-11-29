@@ -241,6 +241,7 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     bool compressed;
     od_span_t tail;
     bool prior_claimed;
+    uint32_t shown;
     uint8_t r[5];
 
     if (body.p == NULL || body.n < DRIVE_START_HDR) {
@@ -267,9 +268,16 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
 
     /* From here the glass may change (drive_begin aborts whatever was running): only END's
      * new_etag names what it shows next, accepted or refused. */
+    shown = od_xfer_app_displayed_etag();
     od_xfer_app_set_displayed_etag(0u);
     err = drive_begin(&mode, body.p[2], inline_len, tail, prior_claimed, &passes, &temp_c, &geom);
     if (err != 0u) {
+        /* A native controller asking for the prior it lost: the claim matched and nothing was
+         * drawn, so the glass still shows it. Keeping the etag lets the host prove that by
+         * claiming it again on the load-state write. */
+        if (err == OD_ERR_DRIVE_ETAG_MISMATCH && prior_claimed) {
+            od_xfer_app_set_displayed_etag(shown);
+        }
         return nack(ctx, err, body.p[0]);
     }
     expected = geom.total_bytes * passes + inline_len;

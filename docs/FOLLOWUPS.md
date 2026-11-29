@@ -1912,23 +1912,29 @@ writes it back from host data, so the host must be able to send the frame the gl
 - **Drive modes ask for it.** A native mode whose waveform needs the record, sent with
   `DRIVE_WRITE_FLAG_ETAG` and a non-zero `old_etag` that matches, while the record is lost, is
   refused `OD_ERR_DRIVE_ETAG_MISMATCH`. The host then sends the frame it claimed in a mode whose
-  `lut_slot[0]` is `0xFE` (`OD_DRIVE_NATIVE_LOAD_STATE`: loads the record, draws nothing), with
-  `END` `new_etag` set to that frame's etag, and retries the original write. A write that claims no
-  prior runs GC16 instead. A controller that keeps its record (warm rail) never asks.
+  `lut_slot[0]` is `0xFE` (`OD_DRIVE_NATIVE_LOAD_STATE`: loads the record, draws nothing),
+  claiming that frame's etag again as `old_etag` and setting it as `END` `new_etag`, and retries
+  the original write. The refusal keeps the displayed etag, so a stale prior (the glass changed
+  since, e.g. a boot screen) is refused at the load-state write and the record is never loaded
+  wrong. A write that claims no prior runs GC16 instead. A controller that keeps its record (warm
+  rail) never asks.
 - **`0x0076` partials work natively**, cold or warm: the old plane rebuilds the record under the
   rectangle, the new plane is drawn with DU (GC16 if the record was never found). The existing
   etag guard on `0x0076` already makes the host's old plane the frame the glass shows.
 
-- `../py-opendisplay`:
-  - on `ETAG_MISMATCH` from a native drive write with an `old_etag`, send the stored last frame in
-    the load-state mode and retry once. Presets need a load-state mode (`lut_slot[0]` `0xFE`) per
-    scheme they use;
-  - pack each drive frame at the mode's own scheme. The single-pass path requires it to equal the
-    display's (`imaging.py`, prepare_multipass);
-  - stop the migration planner dropping `0xAE` from configs that carry an `0xB3`;
-  - presets naming the waveforms;
+- `../py-opendisplay`: the host side is on the fork branch `local/presets-test` (not pushed,
+  checklist § IT8951 native drive modes): the ask-and-retry in `show()`, each drive frame packed at
+  its mode's scheme, the migration planner writing a native panel's `0xAE` modes, and load-state
+  modes hidden from the offered list. Still to do there:
+  - re-vendor `panel_drive_presets.json.gz` from this repo's `panels/generated/drive_presets.json`
+    (schema minor 6, the E1003 entries now carry 12 native modes) and move the sha pin in
+    `panels/SOURCE.md` and `test_panel_database`;
   - an E1003 preset that wants partials needs a MONO scheme and `partial_update_support` 1 in
-    `0x20`: `compute_partial_region` refuses on either, before asking the device;
+    `0x20`: `compute_partial_region` refuses on either, before asking the device.
+- `opendisplay.org` (website-v3): its copy of `drive_presets.json` must follow the same regeneration,
+  and the E1003 simple-config preset has to choose between a GRAY16 scheme (16-gray full frames,
+  no `0x0076` partials) and MONO with `partial_update_support` 1. Drive modes give both depths on
+  either.
 - `../opendisplay-protocol`:
   - document `lut_slot[0]` `0xFE` as "load the controller's record of the glass" for native
     controllers, and the ask-by-`ETAG_MISMATCH` flow. No new opcode or wire field is needed;

@@ -51,10 +51,12 @@ int8_t od_drive_app_temp_c(void);
  * one config serves 1-bit and 16-gray modes.
  *
  * A waveform that draws against the controller's record of the glass cannot run once that record
- * is lost (a power cut). The host is asked for the prior through the displayed etag: a START that
- * claims old_etag is then refused ETAG_MISMATCH, and the host sends the frame the glass shows in
- * the load-state mode (lut_slot[0] = OD_DRIVE_NATIVE_LOAD_STATE), whose END new_etag names it
- * again, and retries. A START that claims nothing is drawn with a full refresh instead. */
+ * is lost (a power cut). The host is asked for the prior through the displayed etag: a START whose
+ * old_etag matches is then refused ETAG_MISMATCH with the displayed etag kept, and the host sends
+ * the frame the glass shows in the load-state mode (lut_slot[0] = OD_DRIVE_NATIVE_LOAD_STATE),
+ * claiming the same old_etag and naming it again as END new_etag, and retries. A host that sent a
+ * stale prior is refused again on the load-state write, so a wrong record is never loaded. A
+ * START that claims nothing is drawn with a full refresh instead. */
 #define OD_DRIVE_NATIVE_LOAD_STATE 0xFEu
 #ifndef OD_DRIVE_NATIVE
 #define OD_DRIVE_NATIVE 0

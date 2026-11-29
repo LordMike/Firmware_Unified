@@ -170,7 +170,7 @@ removes or changes the meaning of a field bumps `schema_version`.
 {
   "schema": "opendisplay.drive_presets",
   "schema_version": 1,
-  "schema_minor": 5,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed
+  "schema_minor": 6,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed; 6: native modes
   "sources": {
     "bb_epaper": "4edfa7f",            // revision the streams were captured from
     "bb_epaper_vendored": "5dccfbb",   // third_party/ copy (drift listed in coverage.md)
@@ -257,8 +257,10 @@ removes or changes the meaning of a field bumps `schema_version`.
     "0x0BBD": {                         // key: legacy panel_ic_type 3000-3005, "0x%04X"
       "panel_ic_type": 3005, "name": "M5PAPER_960x540", "board": "M5Stack M5Paper (ED047TC1)",
       "controller_class": "IT8951",     // "IT8951" | "PARALLEL"
-      "packets": [{"id": 179, "number": 0, "body_hex": "…"}],   // one 0xB3, the board's default pins
-      "framed_hex": "…",                // append to the config; no 0xAE/0xAF/0xB1 for these ids
+      "packets": [{"id": 179, "number": 0, "body_hex": "…"}],   // one 0xB3, the board's default pins,
+                                        // then (minor 6) its native 0xAE modes: seq_len 0, lut_slot[0]
+                                        // the controller's waveform, 0xFE load-state (od_drive_app.h)
+      "framed_hex": "…",                // append to the config; never 0xAF/0xB0/0xB1 for these ids
       "display_pins": {"clk": 14, "data": 12, "cs": 15, "busy": 27, "reset": 23}  // 0x20 pins the board needs ({} = none)
     }
   }

@@ -848,7 +848,7 @@ static void test_native(void)
         g_state_valid = true;
         CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 1u);
     }
-    CASE("native: state lost, the host claims a prior: ETAG_MISMATCH asks for it, nothing adopted");
+    CASE("native: state lost, the host claims a prior: ETAG_MISMATCH asks for it, etag kept");
     {
         const uint8_t b[9] = { 6, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
         const unsigned adopts = g_native_adopts;
@@ -856,13 +856,27 @@ static void test_native(void)
         g_displayed_etag = 0x11223344u;
         CHECK(start(b, sizeof b) == OD_CMD_NACK &&
               reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 6u)));
+        CHECK(g_native_adopts == adopts && g_displayed_etag == 0x11223344u);
+    }
+    CASE("native: the prior loads in load-state mode, claimed: accepted, the etag cleared");
+    {
+        const uint8_t b[9] = { 7, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
+        CHECK(start(b, sizeof b) == OD_CMD_OK && g_native_wave == OD_DRIVE_NATIVE_LOAD_STATE);
+        CHECK(g_native_bytes == 8u && g_displayed_etag == 0u);
+    }
+    CASE("native: a stale prior is refused at the load-state write too");
+    {
+        const uint8_t b[9] = { 7, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
+        const unsigned adopts = g_native_adopts;
+        g_displayed_etag = 0x55667788u;
+        CHECK(start(b, sizeof b) == OD_CMD_NACK &&
+              reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 7u)));
         CHECK(g_native_adopts == adopts && g_displayed_etag == 0u);
     }
-    CASE("native: the prior loads in load-state mode whatever the state");
+    CASE("native: a load-state write that claims nothing is accepted");
     {
         const uint8_t b[5] = { 7, 0, 0, 0, 0 };
         CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == OD_DRIVE_NATIVE_LOAD_STATE);
-        CHECK(g_native_bytes == 8u);
     }
     CASE("native: state lost, no prior claimed: the full refresh runs instead");
     {

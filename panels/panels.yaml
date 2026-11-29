@@ -955,6 +955,10 @@ panels:
 
 native_controllers:
 
+  # Native modes (0xAE, no sequence, lut_slot[0] = waveform of the ED103TC2's waveform file).
+  # One config draws 1-bit and 16-gray frames: each mode's scheme sets its frame's depth, and
+  # mode 0 inherits 0x20's. `load`/`loadbw` draw nothing: the host sends the frame the glass
+  # shows in them when the controller asks for it (ETAG_MISMATCH on a claimed prior).
   - id: 3000
     name: ED103TC2_1872x1404
     board: Seeed reTerminal E1003
@@ -962,6 +966,19 @@ native_controllers:
     flags: [MIRRORED, TEMP_SENSOR]
     vcom_mv: 1500
     pins: { miso: 8, en: 11, ite_en: 21 }
+    modes: &ed103tc2_modes
+      - { name: full,   waveform: GC16 }
+      - { name: gray16, waveform: GC16,  scheme: GRAY16 }
+      - { name: mono,   waveform: GC16,  scheme: MONO }
+      - { name: du,     waveform: DU,    scheme: MONO }
+      - { name: a2,     waveform: A2,    scheme: MONO }
+      - { name: du4,    waveform: DU4,   scheme: GRAY16 }
+      - { name: gl16,   waveform: GL16,  scheme: GRAY16 }
+      - { name: glr16,  waveform: GLR16, scheme: GRAY16 }
+      - { name: gld16,  waveform: GLD16, scheme: GRAY16 }
+      - { name: init,   waveform: INIT,  scheme: MONO }
+      - { name: load,   waveform: LOAD_STATE, scheme: GRAY16 }
+      - { name: loadbw, waveform: LOAD_STATE, scheme: MONO }
 
   - id: 3001
     name: ED103TC2_1872x1404_4GRAY
@@ -970,6 +987,7 @@ native_controllers:
     flags: [MIRRORED, GRAY16, TEMP_SENSOR]
     vcom_mv: 1500
     pins: { miso: 8, en: 11, ite_en: 21 }
+    modes: *ed103tc2_modes
 
   - id: 3002
     name: INKPLATE5V2_1280x720

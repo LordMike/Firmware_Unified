@@ -677,6 +677,25 @@ def controller_body(ent: dict, instance: int = 0) -> bytes:
                   int(pins.get("ite_en", CTRL_PIN_NONE)), 0])
 
 
+# Native-controller modes: a 0xAE with no sequence whose lut_slot[0] is the controller's
+# waveform (shared/core/od_drive_app.h). LOAD_STATE draws nothing: it writes the controller's
+# record of the glass from a frame the host sends.
+IT8951_WAVE = {"INIT": 0, "DU": 1, "GC16": 2, "GL16": 3, "GLR16": 4, "GLD16": 5, "A2": 6, "DU4": 7,
+               "LOAD_STATE": 0xFE}
+NATIVE_SCHEME = {"inherit": 0xFF, "MONO": 0, "GRAY16": 6}
+
+
+def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, bytes]]:
+    """panels.yaml native_controllers[].modes -> (mode_index, 0xAE, body), in order."""
+    out = []
+    for i, m in enumerate(ent.get("modes") or []):
+        wave = IT8951_WAVE[m["waveform"]]
+        body = mode_body(i, m["name"], b"", scheme=NATIVE_SCHEME[m.get("scheme", "inherit")],
+                         slots=[wave], instance=instance)
+        out.append((i, PKT_MODE, body))
+    return out
+
+
 # ----------------------------------------------------------------------------- panels.yaml
 
 _WAVE_TOKENS = {f"@w{i}": i for i in range(7)}
