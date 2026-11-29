@@ -22,6 +22,15 @@ right SHA to reach for; it just isn't a gate this checklist enforces.
 
 ---
 
+## SOLUM Newton Lite R23-01 BWY (BG22, 2026-11-28)
+
+Tested the [board profile](../panels/profiles/solum-r23-01-bwy-unified.json) on one
+`SILABS 2.9 R23-01` board (`ML41A050936A`) running stock BG22 3.2.0. The exported
+configuration matched the profile (local panel ID `0x8001`). Two Bluetooth uploads
+produced distinct 384 × 168 landscape images. Black, white and yellow appeared in
+the expected positions. The first direct write acknowledged END, then disconnected
+before the final refresh acknowledgment.
+
 ## LED runner and panel rail — dedup D1/D2/D8 (2026-08-22)
 
 Software-fixed on `fix/bg22-gate2-blockers`; nothing here is hardware-qualified. The

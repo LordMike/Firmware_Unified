@@ -92,6 +92,7 @@ test-scope narrative in this file, it belongs in the checklist instead.
 - **nRF52840 idle power:** USB is enabled only while VBUS is present (PR #90). Battery idle current
   measured at 40 µA, down from ~2 mA (`../Firmware`: ~55 µA), and the USB console still enumerates
   (checklist § nRF52840 USB power gating has the remaining open rows).
+- The [Newton Lite R23-01 hardware test](docs/HARDWARE_VERIFICATION_CHECKLIST.md#solum-newton-lite-r23-01-bwy-bg22-2026-11-28) covers full BWY refresh on BG22 3.2.0.
 - **BG22 3.0 rollout (2026-11-13):** six units updated from 2.2.1 / the 0.25 prototype with config
   preserved (except one prototype, NVM3 case (b)), BWRY colours correct on glass after the
   identity `code_map`. The storage-purge fix (`od_nvm3_purge.c`) has not run on hardware —
