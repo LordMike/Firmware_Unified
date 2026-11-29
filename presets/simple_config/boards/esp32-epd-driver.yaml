@@ -6,9 +6,9 @@ defaults:
   power: "usb"
 install:
   type: "esp32"
-  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-N4_full.json"
+  board: "esp32-n4"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 9
   communication_modes: 0x01

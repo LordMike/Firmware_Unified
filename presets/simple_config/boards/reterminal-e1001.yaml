@@ -7,9 +7,9 @@ defaults:
   power: "battery-2000"
 install:
   type: "esp32"
-  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json"
+  board: "s3-n16r8"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 2
   communication_modes: 0x01

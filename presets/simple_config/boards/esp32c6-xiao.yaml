@@ -4,9 +4,9 @@ target: "esp32"
 connector_pins: [24]
 install:
   type: "esp32"
-  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-c6-N4_full.json"
+  board: "c6-n4"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 4
   communication_modes: 0x01

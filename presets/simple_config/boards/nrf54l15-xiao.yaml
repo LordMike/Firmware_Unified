@@ -4,9 +4,9 @@ target: "nrf54"
 connector_pins: [24]
 install:
   type: "nrf54l15"
-  downloadFile: "firmware/nrf54l15.hex"
+  board: "xiao_nrf54l15"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware_NRF54"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 7
   communication_modes: 0x01

@@ -6,9 +6,9 @@ defaults:
   power: "battery-2000"
 install:
   type: "nrf54lm20"
-  downloadFile: "firmware/nrf54lm20a.hex"
+  board: "xiao_nrf54lm20a"
   firmwareLetter: "O"
-  githubRepo: "https://github.com/OpenDisplay/Firmware_NRF54"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
 system_config:
   ic_type: 8
   communication_modes: 0x01

@@ -74,9 +74,9 @@
    "defaults": {},
    "install": {
     "type": "nrf52840",
-    "downloadFile": "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2",
+    "board": "xiao_nrf52840",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -202,9 +202,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -329,9 +329,9 @@
    "defaults": {},
    "install": {
     "type": "nrf52840",
-    "downloadFile": "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2",
+    "board": "xiao_nrf52840",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -455,9 +455,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -584,9 +584,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -752,9 +752,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -920,9 +920,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8-extuart_full.json",
+    "board": "s3-n16r8-extuart",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1095,9 +1095,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1163,9 +1163,9 @@
    "defaults": {},
    "install": {
     "type": "nrf52840",
-    "downloadFile": "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2",
+    "board": "xiao_nrf52840",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1264,9 +1264,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N8R8_full.json",
+    "board": "s3-n8r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1365,9 +1365,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-c3-N4_full.json",
+    "board": "c3-n4",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1451,9 +1451,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-c3-N4_full.json",
+    "board": "c3-n4",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1537,9 +1537,9 @@
    "defaults": {},
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-c6-N4_full.json",
+    "board": "c6-n4",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -1895,7 +1895,8 @@
    "defaults": {},
    "install": {
     "firmwareLetter": "S",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware_Silabs",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified",
+    "board": "bg22",
     "type": "silabs_bg22"
    },
    "fields": {
@@ -2090,7 +2091,8 @@
    "defaults": {},
    "install": {
     "firmwareLetter": "S",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware_Silabs",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified",
+    "board": "bg22",
     "type": "silabs_bg22"
    },
    "fields": {
@@ -2265,9 +2267,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -2389,9 +2391,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-c3-N16_full.json",
+    "board": "c3-n16",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -2481,9 +2483,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N32R8_full.json",
+    "board": "s3-n32r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -2699,9 +2701,9 @@
    },
    "install": {
     "type": "nrf52840",
-    "downloadFile": "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2",
+    "board": "xiao_nrf52840",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -2829,9 +2831,9 @@
    },
    "install": {
     "type": "nrf52840",
-    "downloadFile": "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2",
+    "board": "xiao_nrf52840",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -2958,9 +2960,9 @@
    },
    "install": {
     "type": "nrf54lm20",
-    "downloadFile": "firmware/nrf54lm20a.hex",
+    "board": "xiao_nrf54lm20a",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware_NRF54"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3145,9 +3147,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N32R8-extuart_full.json",
+    "board": "s3-n32r8-extuart",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3290,9 +3292,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-N4_full.json",
+    "board": "esp32-n4",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3380,9 +3382,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json",
+    "board": "esp32-wrover-e-n4r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3451,9 +3453,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json",
+    "board": "esp32-wrover-e-n4r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3519,9 +3521,9 @@
    "defaults": {},
    "install": {
     "type": "nrf54l15",
-    "downloadFile": "firmware/nrf54l15.hex",
+    "board": "xiao_nrf54l15",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware_NRF54"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3623,9 +3625,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3732,9 +3734,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3820,9 +3822,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -3946,9 +3948,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N16R8_full.json",
+    "board": "s3-n16r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -4102,9 +4104,9 @@
    },
    "install": {
     "type": "esp32",
-    "manifest": "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json",
+    "board": "esp32-wrover-e-n4r8",
     "firmwareLetter": "O",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware"
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
    },
    "fields": {
     "system_config": {
@@ -4376,7 +4378,8 @@
    },
    "install": {
     "firmwareLetter": "S",
-    "githubRepo": "https://github.com/OpenDisplay/Firmware_Silabs",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified",
+    "board": "bg22",
     "type": "silabs_bg22"
    },
    "fields": {
