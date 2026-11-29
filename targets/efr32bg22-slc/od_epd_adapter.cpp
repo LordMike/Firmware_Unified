@@ -496,6 +496,11 @@ uint8_t OdEpdAdapter::passCount(void) const
     return _ready ? _epd.active.passes : 0u;
 }
 
+void OdEpdAdapter::setWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t planes)
+{
+    od_epd_set_window(&_epd, x, y, w, h, planes);
+}
+
 int OdEpdAdapter::beginPass(uint8_t pass)
 {
     if (!_ready) {

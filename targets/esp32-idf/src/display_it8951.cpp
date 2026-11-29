@@ -1,14 +1,22 @@
 /* See display_it8951.h. The IT8951 runs its own waveforms, so this only moves commands and pixels.
  *
- * 16-gray frames stream straight to the controller, row by row, so the panel needs no framebuffer.
- * 1-bit mode keeps one in PSRAM because a partial update is composed into the previous frame.
- * Frames always load big-endian. On a mirrored panel (ED103TC2 on the E1003) each row is reversed
- * on the way out. On an unmirrored one (ED047TC1 on the M5Paper) gray rows go as-is and every
- * 1-bit byte is bit-reversed, because the IT8951 takes the leftmost pixel from bit 0.
+ * Every frame, 1-bit or 16-gray, streams straight into the controller row by row: there is no
+ * framebuffer. Frames always load big-endian. On a mirrored panel (ED103TC2 on the E1003) each
+ * row is reversed on the way out. On an unmirrored one (ED047TC1 on the M5Paper) gray rows go
+ * as-is and every 1-bit byte is bit-reversed, because the IT8951 takes the leftmost pixel from
+ * bit 0.
+ *
+ * THE CONTROLLER'S RECORD OF THE GLASS. Besides the image buffer (8 bpp, gray g stored as g << 4)
+ * the controller keeps what the glass shows in a second w * h buffer just below it (g * 0x11, same
+ * row order), which every refresh updates and every waveform but INIT and GC16 draws against.
+ * Cutting the controller's supply loses it, which is after every refresh unless the keep-alive
+ * window holds the rail (od_display_esp.cpp). The driver writes it back from host data: the old
+ * plane of a 0x0076 partial, or a whole frame in the load-state drive mode. Its exact offset is
+ * not documented, so the first full refresh finds it (state_calibrate) by looking for one row of
+ * the frame just drawn; until then, or if no single offset matches, nothing writes it and the
+ * waveforms that need it are replaced with GC16.
  */
 #include "display_it8951.h"
-
-#if defined(OPENDISPLAY_FASTEPD)
 
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +41,10 @@
 #define CMD_VCOM         0x0039u
 #define CMD_TEMP         0x0040u
 #define CMD_GET_DEV_INFO 0x0302u
+#define CMD_MEM_BST_RD_T 0x0012u
+#define CMD_MEM_BST_RD_S 0x0013u
+#define CMD_MEM_BST_WR   0x0014u
+#define CMD_MEM_BST_END  0x0015u
 
 #define REG_I80CPCR 0x0004u
 #define REG_LISAR   0x0208u
@@ -48,48 +60,77 @@
 #define FMT_8BPP 3u
 #define BIG_ENDIAN_LOAD 1u
 
-#define MODE_DU   1u
-#define MODE_GC16 2u
-#define MODE_A2   6u
 
 #define SPI_PROBE_HZ 1000000
+#define DPY_SETTLE_MS 50u
 #define SPI_RUN_HZ   20000000
 #define VCOM_MV      1500u
 /* Used when no sensor reading is available. 22 C measured best of 14/22/30 on an ED103TC2. */
 #define TEMP_DEFAULT_C 22
 #define TEMP_MIN_C     0
 #define TEMP_MAX_C     50
+/* How far below img_buf - w * h the record of the glass may start; one burst moves at most
+ * 4096 bytes (the bus's max_transfer_sz). */
+#define STATE_GAP_MAX   32u
+#define MEM_BURST_MAX   4096u
+#define STATE_WHITE     0xFFu
 #define HRDY_TIMEOUT_US 3000000
 #define LUT_TIMEOUT_US  30000000
 
+
 static int8_t s_mosi, s_miso, s_sclk, s_cs, s_busy, s_rst, s_en, s_ite_en;
 static uint16_t s_w, s_h;
-static bool s_gray16;
+static bool s_gray16;            /* the depth of legacy frames and the boot screen */
 static bool s_mirrored = true;
 static uint16_t s_vcom_mv = VCOM_MV;   /* 0 = keep the controller's stored VCOM */
-static uint16_t s_pitch;
 
 static spi_device_handle_t s_dev;
 static bool s_bus_up;
 static bool s_failed;
 static bool s_hw_ready;
 static bool s_running;
+/* A wait ran out during the current frame: the refresh is reported failed and the controller
+ * re-initialised before the next one. */
+static bool s_timed_out;
 static uint32_t s_img_buf;
 static int s_temp_c = TEMP_DEFAULT_C;
 
-static uint8_t *s_row;          /* DMA-capable, one panel row */
-static uint8_t *s_fb;           /* 1-bit only, in PSRAM */
-/* Bytes behind s_row / s_fb. A config write changes the geometry without a reboot, so every
- * entry point that writes them checks the current geometry against these first. */
+/* One panel row, DMA-capable, sized for 16-gray (the wider of the two depths). A config write
+ * changes the geometry without a reboot, so it grows when the width does. */
+static uint8_t *s_row;
 static size_t s_row_cap;
-static size_t s_fb_cap;
+
+/* Two panel-width rows, DMA-capable: one memory row as read or written, one as expected. */
+static uint8_t *s_wide;
+static size_t s_wide_cap;
+
+/* What the open stream fills: the image buffer (a frame to draw), the record of the glass (the
+ * load-state mode), or a rectangle (an optional old plane to the record, the new plane to the
+ * image buffer, both at 8 bpp). */
+enum stream_kind { STREAM_IMAGE, STREAM_STATE, STREAM_PARTIAL };
+
+/* -1 until state_calibrate finds the record's offset below img_buf - w * h; -2 when it cannot. */
+static int s_state_gap = -1;
+/* The record matches the glass: set by every whole-frame refresh and by a load-state frame,
+ * cleared whenever the controller's supply goes off. */
+static bool s_state_valid;
+/* One non-uniform row of the frame being loaded, as sent, for state_calibrate. */
+static uint8_t *s_cal;
+static size_t s_cal_cap;
+static bool s_cal_have;
+static uint16_t s_cal_y;
+
+/* The rectangle, in panel coordinates, and whether its stream starts with an old plane. */
+static uint16_t s_px, s_py, s_pw, s_ph;
+static bool s_rect_old;
+
+/* The frame being loaded: its kind, depth, row pitch and progress. */
+static uint8_t s_kind;
+static bool s_streaming;
+static bool s_stream_gray16;
+static uint16_t s_pitch;
 static uint32_t s_row_fill;
 static uint32_t s_rows_sent;
-static bool s_streaming;
-static uint32_t s_fb_off;
-
-static uint16_t s_px, s_py, s_pw, s_ph;
-static uint32_t s_plane, s_pwritten, s_pexpected;
 
 static void cs(int level)
 {
@@ -103,6 +144,7 @@ static void wait_hrdy(void)
     while (gpio_get_level((gpio_num_t)s_busy) == 0) {
         if (esp_timer_get_time() - start > HRDY_TIMEOUT_US) {
             od_log_warn("it8951: HRDY timeout");
+            s_timed_out = true;
             return;
         }
         vTaskDelay(1);
@@ -191,6 +233,7 @@ static void wait_lut(void)
     while (read_reg(REG_LUTAFSR) != 0u) {
         if (esp_timer_get_time() - start > LUT_TIMEOUT_US) {
             od_log_warn("it8951: LUT busy timeout");
+            s_timed_out = true;
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -303,31 +346,23 @@ static bool init_controller(void)
     return set_clock(SPI_RUN_HZ);
 }
 
-static size_t fb_need(void)
+static uint16_t gray_pitch(void) { return (uint16_t)((s_w + 1u) / 2u); }
+static uint16_t mono_pitch(void) { return (uint16_t)((s_w + 7u) / 8u); }
+
+static bool grow(uint8_t **buf, size_t *cap, size_t need)
 {
-    return s_gray16 ? 0u : (size_t)s_pitch * s_h;
+    if (*buf == NULL || *cap < need) {
+        heap_caps_free(*buf);
+        *buf = (uint8_t *)heap_caps_malloc(need, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+        *cap = *buf != NULL ? need : 0u;
+    }
+    return *buf != NULL;
 }
 
-static bool buffers_fit(void)
+static bool ensure_row(void)
 {
-    return s_row != NULL && s_row_cap >= s_pitch && (s_gray16 || (s_fb != NULL && s_fb_cap >= fb_need()));
-}
-
-/* Grows a buffer the current geometry has outgrown. The old contents are not kept: a geometry
- * change means the next frame is a new one. */
-static bool ensure_buffers(void)
-{
-    if (s_row == NULL || s_row_cap < s_pitch) {
-        heap_caps_free(s_row);
-        s_row = (uint8_t *)heap_caps_malloc(s_pitch, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-        s_row_cap = s_row != NULL ? s_pitch : 0u;
-    }
-    if (!s_gray16 && (s_fb == NULL || s_fb_cap < fb_need())) {
-        heap_caps_free(s_fb);
-        s_fb = (uint8_t *)heap_caps_malloc(fb_need(), MALLOC_CAP_SPIRAM);
-        s_fb_cap = s_fb != NULL ? fb_need() : 0u;
-    }
-    return buffers_fit();
+    return grow(&s_row, &s_row_cap, gray_pitch()) && grow(&s_wide, &s_wide_cap, 2u * s_w + 2u) &&
+           grow(&s_cal, &s_cal_cap, gray_pitch());
 }
 
 /* After a failed init nothing else switches the supplies off: power_down() needs a ready
@@ -342,9 +377,10 @@ static void supplies_off(void)
 static bool hw_ready(void)
 {
     if (!s_hw_ready) {
-        s_failed = !init_controller() || !ensure_buffers();
+        s_state_valid = false;
+        s_failed = !init_controller() || !ensure_row();
         s_hw_ready = !s_failed;
-    } else if (!ensure_buffers()) {
+    } else if (!ensure_row()) {
         s_failed = true;
         s_hw_ready = false;
     }
@@ -362,6 +398,161 @@ static void send_row_bytes(const uint8_t *p, size_t n)
     t.length = n * 8u;
     t.tx_buffer = p;
     (void)spi_device_polling_transmit(s_dev, &t);
+}
+
+/* Controller memory, n bytes (even, at most MEM_BURST_MAX) at an even address. Memory holds each
+ * 16-bit word low byte first and the bus carries it high byte first; loads correct for that
+ * through their big-endian flag, bursts do not, so both directions swap each byte pair. */
+static void mem_burst(uint16_t cmd, uint32_t addr, uint32_t n)
+{
+    write_cmd(cmd);
+    write_data((uint16_t)addr);
+    write_data((uint16_t)(addr >> 16));
+    write_data((uint16_t)(n / 2u));
+    write_data((uint16_t)((n / 2u) >> 16));
+}
+
+static void swap_pairs(uint8_t *buf, uint32_t n)
+{
+    for (uint32_t i = 0u; i + 1u < n; i += 2u) {
+        const uint8_t x = buf[i];
+
+        buf[i] = buf[i + 1u];
+        buf[i + 1u] = x;
+    }
+}
+
+static void mem_read(uint32_t addr, uint8_t *buf, uint32_t n)
+{
+    spi_transaction_t t = {};
+
+    mem_burst(CMD_MEM_BST_RD_T, addr, n);
+    write_cmd(CMD_MEM_BST_RD_S);
+    cs(0);
+    wait_hrdy();
+    (void)xfer16(PRE_READ);
+    wait_hrdy();
+    (void)xfer16(0u);
+    wait_hrdy();
+    t.length = n * 8u;
+    t.rxlength = n * 8u;
+    t.rx_buffer = buf;
+    (void)spi_device_polling_transmit(s_dev, &t);
+    cs(1);
+    write_cmd(CMD_MEM_BST_END);
+    swap_pairs(buf, n);
+}
+
+/* Swaps buf in place: it is the caller's scratch row. */
+static void mem_write(uint32_t addr, uint8_t *buf, uint32_t n)
+{
+    spi_transaction_t t = {};
+
+    swap_pairs(buf, n);
+    mem_burst(CMD_MEM_BST_WR, addr, n);
+    cs(0);
+    wait_hrdy();
+    (void)xfer16(PRE_WRITE);
+    wait_hrdy();
+    t.length = n * 8u;
+    t.tx_buffer = buf;
+    (void)spi_device_polling_transmit(s_dev, &t);
+    cs(1);
+    write_cmd(CMD_MEM_BST_END);
+}
+
+static uint32_t state_base(void)
+{
+    return s_img_buf - (uint32_t)s_w * s_h - (uint32_t)s_state_gap;
+}
+
+/* A row as sent to the image buffer (memory order: 16-gray high nibble first, 1-bit LSB first)
+ * as the controller stores it, one byte per pixel of gray g * scale. */
+static void expand_row(const uint8_t *row, bool gray16, uint8_t *out, uint8_t scale)
+{
+    for (uint32_t i = 0u; i < s_w; i++) {
+        uint8_t g;
+
+        if (gray16) {
+            g = (i & 1u) != 0u ? (uint8_t)(row[i / 2u] & 0x0Fu) : (uint8_t)(row[i / 2u] >> 4);
+        } else {
+            g = ((row[i / 8u] >> (i & 7u)) & 1u) != 0u ? 15u : 0u;
+        }
+        out[i] = (uint8_t)(g * scale);
+    }
+}
+
+/* After a whole-frame refresh the record holds that frame: look for the remembered row at each
+ * offset below img_buf - w * h. Exactly one match fixes the offset; none means this controller
+ * keeps its record elsewhere (or not at all), and the driver stops looking. */
+static void state_calibrate(bool gray16)
+{
+    const uint32_t frame = (uint32_t)s_w * s_h;
+    uint8_t *got = s_wide;
+    uint8_t *want = s_wide + s_w + 2u;
+    int found = -1;
+    unsigned matches = 0u;
+    uint32_t best_g = 0u, best_bad = UINT32_MAX, best_at = 0u;
+
+    if (s_state_gap != -1 || !s_cal_have) {
+        return;
+    }
+    /* Rows are moved in word bursts of at most MEM_BURST_MAX bytes from even addresses. */
+    if (s_img_buf < frame + STATE_GAP_MAX || s_w + 2u > MEM_BURST_MAX || (s_w & 1u) != 0u) {
+        s_state_gap = -2;
+        return;
+    }
+    expand_row(s_cal, gray16, want, 0x11u);
+    for (uint32_t g = 0u; g < STATE_GAP_MAX; g++) {
+        const uint32_t addr = s_img_buf - frame - g + (uint32_t)s_cal_y * s_w;
+        const uint32_t lead = addr & 1u;
+
+        mem_read(addr - lead, got, ((s_w + lead + 1u) & ~1u));
+        if (memcmp(got + lead, want, s_w) == 0) {
+            found = (int)g;
+            matches++;
+        } else {
+            uint32_t bad = 0u, at = 0u;
+
+            for (uint32_t i = 0u; i < s_w; i++) {
+                if (got[lead + i] != want[i] && bad++ == 0u) {
+                    at = i;
+                }
+            }
+            if (bad < best_bad) {
+                best_bad = bad;
+                best_g = g;
+                best_at = at;
+            }
+        }
+    }
+    if (matches == 1u && (found & 1) == 0) {
+        s_state_gap = found;
+        od_log_info("it8951: record of the glass at img_buf - w*h - %d", found);
+    } else if (matches == 0u || matches == 1u) {
+        s_state_gap = -2;
+        od_log_warn("it8951: no usable record of the glass found (%u matches, gap %d)",
+                    matches, found);
+        if (matches == 0u) {
+            /* The nearest offset, for a controller whose record is laid out differently. */
+            const uint32_t addr = s_img_buf - frame - best_g + (uint32_t)s_cal_y * s_w;
+            const uint32_t at = best_at & ~7u;
+            const uint32_t lead = addr & 1u;
+
+            mem_read(addr - lead, got, ((s_w + lead + 1u) & ~1u));
+            od_log_warn("it8951: nearest gap %u, row %u: %u of %u bytes differ from x %u",
+                        (unsigned)best_g, (unsigned)s_cal_y, (unsigned)best_bad,
+                        (unsigned)s_w, (unsigned)best_at);
+            for (uint32_t k = 0u; k < 2u; k++) {
+                const uint8_t *b = k == 0u ? got + lead + at : want + at;
+
+                od_log_warn("it8951: %s @%u %02x%02x%02x%02x%02x%02x%02x%02x"
+                            "%02x%02x%02x%02x%02x%02x%02x%02x", k == 0u ? "read" : "want",
+                            (unsigned)at, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8],
+                            b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+            }
+        }
+    }
 }
 
 static void load_begin(uint16_t fmt, uint16_t w, uint16_t h)
@@ -391,14 +582,41 @@ static void load_end(void)
     write_cmd(CMD_LD_IMG_END);
 }
 
-static void display_area(uint16_t mode)
+static void display_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t mode)
 {
     write_cmd(CMD_DPY_AREA);
-    write_data(0u);
-    write_data(0u);
-    write_data(s_w);
-    write_data(s_h);
+    write_data(x);
+    write_data(y);
+    write_data(w);
+    write_data(h);
     write_data(mode);
+}
+
+/* A rectangle row in wire order (1-bit: MSB the leftmost pixel, 1 white; 16-gray: high nibble
+ * first) as the controller stores it, one byte per pixel, mirrored like every other row: gray g
+ * is g << 4 in the image buffer and g * 0x11 in the record. */
+static void expand_rect_row(const uint8_t *row, uint8_t *out, bool record)
+{
+    for (uint32_t gx = 0u; gx < s_pw; gx++) {
+        uint8_t g;
+
+        if (s_stream_gray16) {
+            g = (gx & 1u) != 0u ? (uint8_t)(row[gx >> 1] & 0x0Fu) : (uint8_t)(row[gx >> 1] >> 4);
+        } else {
+            g = ((row[gx >> 3] >> (7u - (gx & 7u))) & 1u) != 0u ? 15u : 0u;
+        }
+        out[s_mirrored ? s_pw - 1u - gx : gx] = record ? (uint8_t)(g * 0x11u) : (uint8_t)(g << 4);
+    }
+}
+
+static uint16_t rect_mem_x(void)
+{
+    return s_mirrored ? (uint16_t)(s_w - s_px - s_pw) : s_px;
+}
+
+static uint32_t stream_rows(void)
+{
+    return s_kind == STREAM_PARTIAL ? (s_rect_old ? 2u : 1u) * (uint32_t)s_ph : s_h;
 }
 
 /* Waveforms are chosen by temperature, so this is sent before every refresh. */
@@ -409,18 +627,65 @@ static void apply_temperature(void)
     write_data((uint16_t)s_temp_c);
 }
 
-static void flush_gray_row(void)
+/* Mirrored (ED103TC2): the row is reversed, nibble pairs swapped for 16-gray. Unmirrored
+ * (ED047TC1): 16-gray goes as-is and each 1-bit byte is bit-reversed, because the IT8951 takes
+ * the leftmost pixel from bit 0. */
+static void flush_row(void)
 {
-    for (uint32_t a = 0u, b = s_pitch - 1u; s_mirrored && a <= b && b < s_pitch; a++, b--) {
-        const uint8_t x = (uint8_t)((s_row[a] >> 4) | (s_row[a] << 4));
+    if (s_kind == STREAM_PARTIAL) {
+        const bool old = s_rect_old && s_rows_sent < s_ph;
+        const uint32_t y = s_py + (s_rect_old && !old ? s_rows_sent - s_ph : s_rows_sent);
 
-        s_row[a] = (uint8_t)((s_row[b] >> 4) | (s_row[b] << 4));
-        s_row[b] = x;
-        if (a == b) {
-            break;
+        if (!old || s_state_gap >= 0) {
+            expand_rect_row(s_row, s_wide, old);
+            mem_write((old ? state_base() : s_img_buf) + y * s_w + rect_mem_x(), s_wide, s_pw);
+        }
+        s_rows_sent++;
+        s_row_fill = 0u;
+        return;
+    }
+    if (s_stream_gray16) {
+        for (uint32_t a = 0u, b = s_pitch - 1u; s_mirrored && a <= b && b < s_pitch; a++, b--) {
+            const uint8_t x = (uint8_t)((s_row[a] >> 4) | (s_row[a] << 4));
+
+            s_row[a] = (uint8_t)((s_row[b] >> 4) | (s_row[b] << 4));
+            s_row[b] = x;
+            if (a == b) {
+                break;
+            }
+        }
+    } else if (s_mirrored) {
+        for (uint32_t a = 0u, b = s_pitch - 1u; a < b; a++, b--) {
+            const uint8_t x = s_row[a];
+
+            s_row[a] = s_row[b];
+            s_row[b] = x;
+        }
+    } else {
+        for (uint32_t i = 0u; i < s_pitch; i++) {
+            uint8_t v = s_row[i];
+
+            v = (uint8_t)((v >> 4) | (v << 4));
+            v = (uint8_t)(((v & 0xCCu) >> 2) | ((v & 0x33u) << 2));
+            s_row[i] = (uint8_t)(((v & 0xAAu) >> 1) | ((v & 0x55u) << 1));
         }
     }
-    send_row_bytes(s_row, s_pitch);
+    if (s_kind == STREAM_STATE) {
+        expand_row(s_row, s_stream_gray16, s_wide, 0x11u);
+        mem_write(state_base() + s_rows_sent * s_w, s_wide, s_w);
+    } else {
+        if (!s_cal_have && s_state_gap == -1) {
+            for (uint32_t i = 1u; i < s_pitch; i++) {
+                if (s_row[i] != s_row[0]) {
+                    memcpy(s_cal, s_row, s_pitch);
+                    s_cal_y = (uint16_t)s_rows_sent;
+                    s_cal_have = true;
+                    break;
+                }
+            }
+        }
+        send_row_bytes(s_row, s_pitch);
+    }
     s_rows_sent++;
     s_row_fill = 0u;
     if ((s_rows_sent & 7u) == 0u) {
@@ -428,33 +693,62 @@ static void flush_gray_row(void)
     }
 }
 
+/* Rows the stream did not deliver load white: 0xFF is white at both depths. */
 static void stream_close(void)
 {
-    if (s_streaming) {
-        memset(s_row, 0xFF, s_pitch);
+    if (s_streaming && s_kind != STREAM_PARTIAL) {
+        if (s_row_fill > 0u) {
+            memset(s_row + s_row_fill, 0xFF, s_pitch - s_row_fill);
+            flush_row();
+        }
         while (s_rows_sent < s_h) {
-            memset(s_row, 0xFF, s_pitch);
-            send_row_bytes(s_row, s_pitch);
+            if (s_kind == STREAM_STATE) {
+                memset(s_wide, STATE_WHITE, s_w);
+                mem_write(state_base() + s_rows_sent * s_w, s_wide, s_w);
+            } else {
+                memset(s_row, 0xFF, s_pitch);
+                send_row_bytes(s_row, s_pitch);
+            }
             s_rows_sent++;
         }
-        load_end();
-        s_streaming = false;
+        if (s_kind == STREAM_IMAGE) {
+            load_end();
+        }
     }
+    s_streaming = false;
     s_row_fill = 0u;
 }
 
-static void stream_open(void)
+/* 1-bit loads as 8bpp at a width of s_w / 8, one byte carrying eight pixels; the 1bpp bit in
+ * UP1SR, set before the refresh, makes the controller read it that way. */
+static void stream_open(uint8_t kind, bool gray16)
 {
     stream_close();
-    load_begin(FMT_4BPP, s_w, s_h);
+    s_timed_out = false;
+    s_kind = kind;
+    s_stream_gray16 = gray16;
+    s_cal_have = false;
+    if (kind == STREAM_PARTIAL) {
+        s_pitch = (uint16_t)(gray16 ? s_pw / 2u : s_pw / 8u);
+        set_running(true);
+        wait_lut();
+    } else {
+        s_pitch = gray16 ? gray_pitch() : mono_pitch();
+        if (kind == STREAM_IMAGE) {
+            load_begin(gray16 ? FMT_4BPP : FMT_8BPP, gray16 ? s_w : (uint16_t)(s_w / 8u), s_h);
+        } else {
+            set_running(true);
+            wait_lut();
+        }
+    }
     s_rows_sent = 0u;
     s_row_fill = 0u;
     s_streaming = true;
 }
 
-static void gray_append(const uint8_t *data, uint32_t len)
+static void stream_append(const uint8_t *data, uint32_t len)
 {
-    while (len > 0u && s_rows_sent < s_h) {
+    while (len > 0u && s_rows_sent < stream_rows()) {
         uint32_t n = s_pitch - s_row_fill;
 
         if (n > len) {
@@ -465,56 +759,69 @@ static void gray_append(const uint8_t *data, uint32_t len)
         data += n;
         len -= n;
         if (s_row_fill == s_pitch) {
-            flush_gray_row();
+            flush_row();
         }
     }
 }
 
-static void refresh_gray(void)
+/* The streamed rectangle, refreshed alone. The record under it follows the glass, so its
+ * validity is unchanged. */
+/* Draws the loaded image in the rectangle with `waveform`, then with `then` unless it is
+ * OD_IT8951_WAVE_NONE: the image buffer still holds the frame.
+ *
+ * The first DPY_AREA waits for HRDY and DPY_SETTLE_MS more: issued straight after the load and
+ * the TEMP command, it can draw noise or nothing on the E1003's controller. */
+static void draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t waveform,
+                      uint8_t then)
 {
-    if (!s_streaming) {
+    wait_hrdy();
+    vTaskDelay(pdMS_TO_TICKS(DPY_SETTLE_MS));
+    display_rect(x, y, w, h, waveform);
+    wait_hrdy();
+    wait_lut();
+    if (then != OD_IT8951_WAVE_NONE && !s_timed_out) {
+        display_rect(x, y, w, h, then);
+        wait_hrdy();
+        wait_lut();
+    }
+}
+
+static bool rect_refresh(uint8_t waveform, uint8_t then)
+{
+    if (!s_streaming || s_kind != STREAM_PARTIAL || s_row_fill != 0u ||
+        s_rows_sent != stream_rows()) {
+        return false;
+    }
+    s_streaming = false;
+    /* The rectangle sits in the image buffer at 8 bpp: the 1-bit read mode must be off. */
+    write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) & ~(1u << 2)));
+    apply_temperature();
+    draw_rect(rect_mem_x(), s_py, s_pw, s_ph, waveform, then);
+    return !s_timed_out;
+}
+
+static void refresh(uint8_t waveform, uint8_t then)
+{
+    const bool gray16 = s_stream_gray16;
+
+    if (s_streaming && s_kind == STREAM_PARTIAL) {
+        (void)rect_refresh(waveform, then);
         return;
     }
-    if (s_row_fill > 0u) {
-        memset(s_row + s_row_fill, 0xFF, s_pitch - s_row_fill);
-        flush_gray_row();
+    if (!s_streaming || s_kind != STREAM_IMAGE) {
+        return;
     }
     stream_close();
-    apply_temperature();
-    display_area(MODE_GC16);
-    wait_hrdy();
-    wait_lut();
-}
-
-/* The whole frame, once: the image words carry 8 bits per unit in 1-bit mode. */
-static void refresh_mono(uint16_t mode)
-{
-    load_begin(FMT_8BPP, (uint16_t)(s_w / 8u), s_h);
-    for (uint32_t y = 0u; y < s_h; y++) {
-        const uint8_t *src = s_fb + y * s_pitch;
-
-        for (uint32_t i = 0u; i < s_pitch; i++) {
-            if (s_mirrored) {
-                s_row[s_pitch - 1u - i] = src[i];
-            } else {
-                uint8_t b = src[i];
-                b = (uint8_t)((b >> 4) | (b << 4));
-                b = (uint8_t)(((b & 0xCCu) >> 2) | ((b & 0x33u) << 2));
-                s_row[i] = (uint8_t)(((b & 0xAAu) >> 1) | ((b & 0x55u) << 1));
-            }
-        }
-        send_row_bytes(s_row, s_pitch);
-        if ((y & 7u) == 0u) {
-            taskYIELD();
-        }
+    if (!gray16) {
+        write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) | (1u << 2)));
+        write_reg(REG_BGVR, 0x00FFu);
     }
-    load_end();
-    write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) | (1u << 2)));
-    write_reg(REG_BGVR, 0x00FFu);
     apply_temperature();
-    display_area(mode);
-    wait_hrdy();
-    wait_lut();
+    draw_rect(0u, 0u, s_w, s_h, waveform, then);
+    if (!s_timed_out) {
+        s_state_valid = true;
+        state_calibrate(gray16);
+    }
 }
 
 extern "C" void od_it8951_set_panel(int8_t mosi, int8_t miso, int8_t sclk, int8_t cs_pin,
@@ -529,19 +836,17 @@ extern "C" void od_it8951_set_panel(int8_t mosi, int8_t miso, int8_t sclk, int8_
     s_rst = rst;
     s_en = en;
     s_ite_en = ite_en;
-    const uint16_t pitch = gray16 ? (uint16_t)((width + 1u) / 2u) : (uint16_t)((width + 7u) / 8u);
-
-    if (width != s_w || height != s_h || gray16 != s_gray16) {
-        /* A stream opened for the old geometry cannot be finished with the new one. */
+    if (width != s_w || height != s_h) {
+        /* A stream opened for the old geometry cannot be finished with the new one, and the
+         * record's offset was found for the old one. */
         s_streaming = false;
         s_row_fill = 0u;
-        s_fb_off = 0u;
-        s_pwritten = s_pexpected = 0u;
+        s_state_gap = -1;
+        s_state_valid = false;
     }
     s_w = width;
     s_h = height;
     s_gray16 = gray16;
-    s_pitch = pitch;
 }
 
 extern "C" void od_it8951_set_layout(bool mirrored, uint16_t vcom_mv)
@@ -564,7 +869,11 @@ extern "C" void od_it8951_set_temperature(bool valid, int temp_c)
 }
 
 extern "C" bool od_it8951_init_failed(void) { return s_failed; }
-extern "C" void od_it8951_prepare_hardware(void) {}
+
+extern "C" bool od_it8951_accepts(bool gray16, uint8_t waveform)
+{
+    return waveform <= OD_IT8951_WAVE_MAX && (gray16 || (s_w % 8u) == 0u);
+}
 
 extern "C" void od_it8951_epaper_begin(void)
 {
@@ -572,21 +881,15 @@ extern "C" void od_it8951_epaper_begin(void)
     (void)hw_ready();
 }
 
-extern "C" void od_it8951_full_update(void)
-{
-    if (!s_hw_ready || !buffers_fit()) {
-        return;
-    }
-    if (s_gray16) {
-        refresh_gray();
-    } else {
-        refresh_mono(MODE_GC16);
-    }
-}
+static void power_down(void);
 
 extern "C" bool od_it8951_wait_refresh(int timeout_sec)
 {
     (void)timeout_sec;
+    if (s_timed_out) {
+        power_down();
+        return false;
+    }
     return !s_failed;
 }
 
@@ -601,74 +904,70 @@ static void power_down(void)
     pin_level(s_en, 0);
     pin_level(s_ite_en, 0);
     s_hw_ready = false;
+    s_state_valid = false;
 }
 
-extern "C" void od_it8951_sleep_after_refresh(void) { power_down(); }
-extern "C" void od_it8951_direct_sleep(void) { power_down(); }
+extern "C" void od_it8951_sleep(void) { power_down(); }
 
-extern "C" void od_it8951_boot_write_row(uint16_t y, const uint8_t *row, unsigned pitch)
-{
-    if (!s_hw_ready || row == NULL || pitch < s_pitch || y >= s_h || !buffers_fit()) {
-        return;
-    }
-    if (!s_gray16) {
-        memcpy(s_fb + (size_t)y * s_pitch, row, s_pitch);
-        return;
-    }
-    if (!s_streaming) {
-        stream_open();
-    }
-    gray_append(row, s_pitch);
-}
-
-extern "C" void od_it8951_boot_skip_planes(void) {}
-
-extern "C" void od_it8951_direct_write_reset(void)
+extern "C" bool od_it8951_stream_begin(bool gray16)
 {
     if (!hw_ready()) {
-        return;
+        return false;
     }
-    if (s_gray16) {
-        stream_open();
-    } else {
-        memset(s_fb, 0xFF, (size_t)s_pitch * s_h);
-        s_fb_off = 0u;
+    if (!od_it8951_accepts(gray16, 0u)) {
+        od_log_error("it8951: 1-bit needs a width that is a multiple of 8 (%u)", (unsigned)s_w);
+        return false;
     }
+    stream_open(STREAM_IMAGE, gray16);
+    return true;
 }
 
-extern "C" bool od_it8951_direct_write_chunk(const uint8_t *data, uint32_t len)
+extern "C" bool od_it8951_stream_write(const uint8_t *data, uint32_t len)
 {
     if (data == NULL || len == 0u) {
         return true;
     }
-    if (!s_hw_ready || !buffers_fit()) {
+    if (!s_hw_ready || !s_streaming ||
+        len > (stream_rows() - s_rows_sent) * s_pitch - s_row_fill) {
         return false;
     }
-    if (s_gray16) {
-        if (!s_streaming) {
-            return false;
-        }
-        gray_append(data, len);
-        return true;
-    }
-    const uint32_t size = (uint32_t)s_pitch * s_h;
-    const uint32_t n = s_fb_off >= size ? 0u : (len > size - s_fb_off ? size - s_fb_off : len);
-
-    memcpy(s_fb + s_fb_off, data, n);
-    s_fb_off += n;
-    return n == len;
+    stream_append(data, len);
+    return true;
 }
 
-extern "C" void od_it8951_direct_refresh(int refresh_mode)
+extern "C" void od_it8951_refresh(uint8_t waveform)
 {
-    if (!s_hw_ready || !buffers_fit()) {
+    od_it8951_refresh_then(waveform, OD_IT8951_WAVE_NONE);
+}
+
+extern "C" void od_it8951_refresh_then(uint8_t waveform, uint8_t then)
+{
+    if (s_hw_ready) {
+        refresh(waveform, then);
+    }
+}
+
+extern "C" void od_it8951_boot_write_row(uint16_t y, const uint8_t *row, unsigned pitch)
+{
+    const unsigned need = s_gray16 ? gray_pitch() : mono_pitch();
+
+    if (!s_hw_ready || row == NULL || pitch < need || y >= s_h) {
         return;
     }
-    if (s_gray16) {
-        refresh_gray();
-    } else {
-        refresh_mono(refresh_mode == 1 ? MODE_DU : MODE_GC16);
+    /* The renderer emits every row once, top to bottom. */
+    if (!s_streaming) {
+        if (y != 0u || !od_it8951_stream_begin(s_gray16)) {
+            return;
+        }
     }
+    if (y == s_rows_sent && s_row_fill == 0u) {
+        stream_append(row, need);
+    }
+}
+
+extern "C" void od_it8951_full_update(void)
+{
+    od_it8951_refresh(OD_IT8951_WAVE_GC16);
 }
 
 extern "C" void od_it8951_mark_hw_deinitialized(void)
@@ -676,63 +975,63 @@ extern "C" void od_it8951_mark_hw_deinitialized(void)
     s_hw_ready = false;
     s_streaming = false;
     s_running = false;
+    s_state_valid = false;
 }
 
-extern "C" void od_it8951_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+extern "C" bool od_it8951_state_known(void) { return s_state_gap >= 0; }
+
+extern "C" bool od_it8951_state_valid(void) { return s_hw_ready && s_state_valid; }
+
+extern "C" bool od_it8951_state_begin(bool gray16)
 {
-    if (!hw_ready()) {
-        return;
+    if (!hw_ready() || s_state_gap < 0 || !od_it8951_accepts(gray16, 0u)) {
+        return false;
+    }
+    stream_open(STREAM_STATE, gray16);
+    return true;
+}
+
+extern "C" bool od_it8951_state_commit(void)
+{
+    if (!s_hw_ready || !s_streaming || s_kind != STREAM_STATE) {
+        return false;
+    }
+    stream_close();
+    s_state_valid = !s_timed_out;
+    return s_state_valid;
+}
+
+/* Memory bursts move 16-bit words, so the rectangle's memory columns must be even: x and w
+ * multiples of the depth's pixels per byte, and even (mirroring keeps that on an even panel). */
+extern "C" bool od_it8951_rect_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool gray16,
+                                     bool with_old)
+{
+    const uint16_t align = gray16 ? 2u : 8u;
+
+    if (w == 0u || h == 0u || (x % align) != 0u || (w % align) != 0u ||
+        (uint32_t)x + w > s_w || (uint32_t)y + h > s_h ||
+        (s_mirrored && ((s_w - x - w) & 1u) != 0u) || !hw_ready()) {
+        return false;
     }
     s_px = x;
     s_py = y;
     s_pw = w;
     s_ph = h;
-    s_plane = ((uint32_t)(w + 7u) / 8u) * h;
-    s_pexpected = s_plane * 2u;
-    s_pwritten = 0u;
-}
-
-extern "C" bool od_it8951_partial_write_chunk(const uint8_t *data, uint32_t len)
-{
-    const uint32_t rect_pitch = (s_pw + 7u) / 8u;
-
-    if (data == NULL || len == 0u) {
-        return true;
-    }
-    if (!s_hw_ready || s_gray16 || !buffers_fit() || len > s_pexpected - s_pwritten ||
-        rect_pitch == 0u) {
-        return false;
-    }
-    /* The first plane is the old image, which the framebuffer already holds. */
-    while (len > 0u) {
-        if (s_pwritten < s_plane) {
-            const uint32_t skip = s_plane - s_pwritten < len ? s_plane - s_pwritten : len;
-
-            s_pwritten += skip;
-            data += skip;
-            len -= skip;
-            continue;
-        }
-        const uint32_t off = s_pwritten - s_plane;
-        const uint32_t row = off / rect_pitch;
-        const uint32_t col = off % rect_pitch;
-        const uint32_t n = rect_pitch - col < len ? rect_pitch - col : len;
-
-        memcpy(s_fb + (size_t)(s_py + row) * s_pitch + (s_px / 8u) + col, data, n);
-        s_pwritten += n;
-        data += n;
-        len -= n;
-    }
+    s_rect_old = with_old;
+    stream_open(STREAM_PARTIAL, gray16);
     return true;
 }
 
-extern "C" bool od_it8951_partial_refresh(int refresh_mode)
+extern "C" bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 {
-    if (s_pwritten != s_pexpected || !s_hw_ready || !buffers_fit()) {
-        return false;
-    }
-    refresh_mono(refresh_mode == 0 ? MODE_GC16 : MODE_DU);
-    return true;
+    return od_it8951_rect_begin(x, y, w, h, false, true);
+}
+
+extern "C" bool od_it8951_partial_refresh(void)
+{
+    return s_hw_ready &&
+           rect_refresh(s_state_gap >= 0 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16,
+                        OD_IT8951_WAVE_NONE);
 }
 
 extern "C" void od_it8951_release_bus(void)
@@ -746,5 +1045,3 @@ extern "C" void od_it8951_release_bus(void)
         s_bus_up = false;
     }
 }
-
-#endif /* OPENDISPLAY_FASTEPD */

@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "boot_screen.h"
+#include "display_native.h"
 #include "display_service.h"
 #include "encryption_state.h"
 #include "od_boot_screen.h"
@@ -37,9 +38,7 @@
 #include "opendisplay_protocol.h"
 #include "structs.h"
 #include "touch_input.h"
-#if defined(OPENDISPLAY_FASTEPD)
-#include "display_fastepd.h"
-#endif
+#include "display_native.h"
 
 extern struct od_config globalConfig;
 extern volatile uint8_t pwrmgmState;
@@ -113,9 +112,13 @@ static void rail_off(void)
 
 /* The keep-alive decision once the controller is asleep: warm for the configured window, or off
  * now. Never calls back into od_display, which is mid end_session when it gets here. */
-static void rail_release(void)
+static void rail_release(uint32_t min_ms)
 {
-    const uint32_t window = keep_alive_window_ms();
+    uint32_t window = keep_alive_window_ms();
+
+    if (window < min_ms) {
+        window = min_ms;
+    }
 
     if (pwrmgmState == PWR_OFF) {
         return;
@@ -143,7 +146,12 @@ void displayRailRelease(bool success)
         epdSessionForceOff();
         return;
     }
-    rail_release();
+    rail_release(0u);
+}
+
+void displayRailReleaseHold(void)
+{
+    rail_release(EPD_KEEPALIVE_MAX_S * 1000u);
 }
 
 void epdSessionForceOff(void)
@@ -154,13 +162,11 @@ void epdSessionForceOff(void)
     if (od_display_active()) {
         od_display_abort();
     }
-#if defined(OPENDISPLAY_FASTEPD)
     if (displayUsesNativeDriver() && pwrmgmState != PWR_OFF) {
-        fastepd_direct_sleep();
+        native_direct_sleep();
         /* The rail is about to drop: the next push must fully re-init the controller. */
-        fastepd_mark_hw_deinitialized();
+        native_mark_hw_deinitialized();
     }
-#endif
     od_epd_esp_close();
     if (pwrmgmState != PWR_OFF) {
         od_log_info("[EPD session] force off");
@@ -252,7 +258,7 @@ extern "C" bool od_drive_app_panel_up(const struct DisplayConfig *d)
 extern "C" void od_drive_app_panel_down(void)
 {
     od_epd_esp_close();
-    rail_release();
+    rail_release(0u);
 }
 
 extern "C" void od_drive_app_abort(void)
@@ -269,16 +275,19 @@ extern "C" bool od_drive_app_adopt(const od_color_geometry_t *frame, uint8_t pas
     return od_display_adopt_drive(frame, passes, compressed, tail);
 }
 
-/* The SHT40 when one is configured; otherwise no reading, which skips temp_policy. The die
- * sensor is not used: on this target it reads well above the glass. */
 /* The boot screen renders before BLE starts here: nothing else drives the panel. */
 extern "C" bool od_drive_app_panel_busy(void) { return false; }
 
+/* The SHT40 when one is configured; otherwise no reading, which skips temp_policy. On an IT8951,
+ * the temperature its refresh uses (0xB3's sensor flag and default). The die sensor is not used:
+ * on this target it reads well above the glass. */
 extern "C" int8_t od_drive_app_temp_c(void)
 {
     int t = 0;
+    const bool valid = native_drive_supported() ? native_drive_temp_c(&t)
+                                                : od_sensor_sht40_read_temp_c(&globalConfig, &t);
 
-    if (!od_sensor_sht40_read_temp_c(&globalConfig, &t) || t < -128 || t > 126) {
+    if (!valid || t < -128 || t > 126) {
         return OD_DRIVE_TEMP_UNKNOWN;
     }
     return (int8_t)t;

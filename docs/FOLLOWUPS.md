@@ -1894,3 +1894,79 @@ part_stride 392, COLUMN_MAJOR; `status: untested`, as no unit is on the bench. W
   mid-row, so check that window first;
 - the `26` / `A6` planes bb_epaper zeroes are not written; the full (`22 F7`) and fast (`22 C7`)
   updates should not read them, but an artefact from stale RAM would point there.
+
+## IT8951 native drive modes — what the hosts and the protocol still need
+
+Firmware side: `od_cmd_drive.c` (`OD_DRIVE_NATIVE`) and `display_it8951.cpp`. On an IT8951 display,
+a `0xAE` with `seq_len` 0 and `passes` 1 is a native mode. `lut_slot[0]` is the controller's
+waveform number, which belongs to the panel's waveform file: 0 INIT, 1 DU, 2 GC16, 3 GL16, 4 GLR16,
+5 GLD16, 6 A2, 7 DU4 on the ED103TC2. `color_scheme` is MONO or GRAY16, or 0xFF to inherit it. Both
+markers are firmware-local and contradict the canonical `lut_slot` wording
+(`opendisplay_structs.h`, "references 0xAF"). Do not publish them if the config-driven route
+below is taken.
+
+The controller's record of what the glass shows (the state every waveform but INIT and GC16 draws
+against) is lost with its supply. The firmware finds it in SDRAM at the first full refresh and
+writes it back from host data, so the host must be able to send the frame the glass shows:
+
+- **Drive modes ask for it.** A native mode whose waveform needs the record, sent with
+  `DRIVE_WRITE_FLAG_ETAG` and a non-zero `old_etag` that matches, while the record is lost, is
+  refused `OD_ERR_DRIVE_ETAG_MISMATCH`. The host then sends the frame it claimed in a mode whose
+  `lut_slot[0]` is `0xFE` (`OD_DRIVE_NATIVE_LOAD_STATE`: loads the record, draws nothing),
+  claiming that frame's etag again as `old_etag` and setting it as `END` `new_etag`, and retries
+  the original write. The refusal keeps the displayed etag, so a stale prior (the glass changed
+  since, e.g. a boot screen) is refused at the load-state write and the record is never loaded
+  wrong. A write that claims no prior runs GC16 instead. A controller that keeps its record (warm
+  rail) never asks.
+- **`0x0076` partials work natively**, cold or warm: the old plane rebuilds the record under the
+  rectangle, the new plane is drawn with DU (GC16 if the record was never found). The existing
+  etag guard on `0x0076` already makes the host's old plane the frame the glass shows.
+
+- `../py-opendisplay`: the host side is on the fork branch `local/presets-test` (not pushed,
+  checklist § IT8951 native drive modes): the ask-and-retry in `show()`, each drive frame packed at
+  its mode's scheme, the migration planner writing a native panel's `0xAE` modes, and load-state
+  modes hidden from the offered list. Still to do there:
+  - re-vendor `panel_drive_presets.json.gz` from this repo's `panels/generated/drive_presets.json`
+    (schema minor 6, the E1003 entries now carry 12 native modes) and move the sha pin in
+    `panels/SOURCE.md` and `test_panel_database`;
+  - an E1003 preset that wants partials needs a MONO scheme and `partial_update_support` 1 in
+    `0x20`: `compute_partial_region` refuses on either, before asking the device.
+- `opendisplay.org` (website-v3): its copy of `drive_presets.json` must follow the same regeneration,
+  and the E1003 simple-config preset has to choose between a GRAY16 scheme (16-gray full frames,
+  no `0x0076` partials) and MONO with `partial_update_support` 1. Drive modes give both depths on
+  either.
+- `../opendisplay-protocol`:
+  - document `lut_slot[0]` `0xFE` as "load the controller's record of the glass" for native
+    controllers, and the ask-by-`ETAG_MISMATCH` flow. No new opcode or wire field is needed;
+  - for the config-driven route: an IT8951 class and framing in `0xB3` (16-bit preamble words with
+    an HRDY wait instead of D/C), a bounded wait-on-register escape (LUTAFSR == 0), a data-only
+    scratch write or the image-buffer address as a preset literal, a memory-burst write for the
+    record, and a capability bit. Each mode then becomes a short sequence carrying its own
+    LD_IMG_AREA format and DPY_AREA mode words. Mirroring and the 1-bit bit order move to the host
+    through the `0x20` frame-layout fields. That is the path that lets an nRF target drive this
+    panel; it needs about 150 B of RAM there, with BLE throughput as the limit.
+- **Drive-mode rectangles** (plans/PLAN_MODE_PARTIALS_2026-11-29.md): `0x0085` flag bit4 RECT
+  (`[x][y][w][h]` u16 LE after `old_etag`, claim required, never substituted) and the `0xAE` tail's
+  `mode_flags` bit1 AREA / bit2 FAST plus byte [6] `rect_align` (after the 2.66in `held_k_code`
+  at [5]) are firmware-local (`shared/core/od_drive_rect.h`, `#ifndef` fallbacks). Still to do:
+  - `../OpenDisplay_org/opendisplay-protocol` (PR #22, protocol 2.6 / structs 2.9): canonise RECT,
+    the tail and the `0xFE` load-state marker; then sync the headers, drop the
+    fallbacks (BG22's handler takes RECT too, by the same `OD_DRIVE_FLAG_RESERVED_NO_RECT` mask),
+    and the native `lut_slot[1]` clear waveform;
+  - py: `show(region=...)` on top of `drive_write(rect=...)` (diff, pad to `rect_align`, crop,
+    old + new planes for a FAST sequence mode, fallback FAST → AREA → full), a capability check
+    before sending RECT, and the canonical tail fields in `drive_ext.py`;
+  - the `0x0070` FAST and `0x0076` paths on the IT8951 still pick DU/GC16 themselves, and
+    `0x0076` on sequence panels still finds its mode by the name `"partial"`; move both onto
+    the mode flags;
+  - AREA/FAST presets for one SSD16xx mono, one BWR and one BWY panel, checked on glass;
+  - `write_and_verify` reported False on the E1003 config although every length-prefixed packet
+    read back byte for byte; find which field it compares differently.
+- The record's offset (`img_buf - w*h - gap`) and the 1-bit memory mapping were measured on one
+  E1003 only. The M5Paper (ED047TC1, unmirrored) is untested: if calibration finds no offset there,
+  it degrades to GC16 everywhere, which is safe but slow.
+- The parallel FastEPD panels (Inkplate 5 V2, Inkplate 10, M5PaperS3) are not portable to nRF.
+  The MCU is their timing controller, so it needs the image locally (FastEPD allocates
+  w*h/2 + w*h/4), and the nRF52/nRF54 parts have no parallel bus peripheral. On ESP32 their
+  description can move to `0xB3`/`0xAF` while the drive engine stays in the target. A new nRF
+  design should use an IT8951-class controller.

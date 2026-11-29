@@ -5,6 +5,7 @@
 #include "od_cmd_test_ctx.h"
 #include "od_config.h"
 #include "od_config_read.h"
+#include "od_drive_rect.h"
 #include "od_nfc.h"
 #include "od_reply.h"
 #include "od_sec2.h"
@@ -12,6 +13,7 @@
 #include "od_sec2_wire.h"
 #include "od_txq.h"
 #include "od_xfer.h"
+#include "od_xfer_app.h"
 #include "od_link_policy.h"
 #include "opendisplay_display.h"
 #include "opendisplay_pipe.h"
@@ -748,11 +750,11 @@ static void test_read_ident(void)
     CHECK(f[4] == 0u);
     /* config-driven firmware; no display, so nothing to migrate; SEC_V2 (unclaimed, normal mode) */
     CHECK(f[5] == (0x01u | OD_IDENT_FLAG_SEC_V2));
-    /* The tail: BG22's limits, so a host needs no table. 3120 B config, 128 steps, no
-     * WINDOW/FILL compiled in. */
+    /* The tail: BG22's limits, so a host needs no table. 3120 B config, 128 steps, WINDOW and
+     * FILL compiled in. */
     CHECK(f[6] == (3120u & 0xFFu) && f[7] == (3120u >> 8));
     CHECK(f[8] == 128u && f[9] == 0u);
-    CHECK(f[10] == 0u);
+    CHECK(f[10] == (OD_IDENT_ESC_WINDOW | OD_IDENT_ESC_FILL));
     /* The release board, as the BG22 build names it. */
     CHECK(f[11] == 4u && memcmp(&f[12], "bg22", 4u) == 0);
 
@@ -925,11 +927,65 @@ static void test_link_policy_units(void)
     CHECK(!od_boot_has_blank_second_plane(OD_COLOR_SCHEME_GRAY4));
 }
 
+extern bool od_test_drive_has_rect;
+extern od_drive_rect_t od_test_drive_rect;
+
+/* RECT on the wire half: the rectangle after old_etag reaches the display half; a RECT that
+ * claims no prior, or is cut short, is refused BAD_ARGS before it does. */
+static od_cmd_result_t drive_start(const uint8_t *body, uint16_t n)
+{
+    od_tx_reservation_t r;
+    od_cmd_result_t rc;
+
+    CHECK(od_txq_reserve(1u, &r) == OD_TXQ_OK);
+    od_cmd_ctx_t ctx = od_test_cmd_ctx((od_reply_t){ OD_ORIGIN_BLE,
+                                                      opendisplay_pipe_connection_tag() },
+                                        &r, 2u, false);
+    rc = od_cmd_app_drive_write_start(&ctx, od_span_make(body, n));
+    od_txq_release(&r);
+    return rc;
+}
+
+static void test_drive_rect_wire(void)
+{
+    const uint8_t flags = DRIVE_WRITE_FLAG_ETAG | DRIVE_WRITE_FLAG_RECT;
+    const uint8_t rect[] = { 3u, 0u, flags, 0u, 0u, 0x11u, 0x22u, 0x33u, 0x44u,
+                             8u, 0u, 2u, 0u, 16u, 0u, 4u, 0u };
+    uint8_t body[sizeof rect];
+
+    CASE("drive START RECT reaches the display half; no claim or a short rect is BAD_ARGS");
+    setup();
+    authenticate();
+    od_xfer_app_set_displayed_etag(0x11223344u);
+    od_test_drive_has_rect = false;
+    CHECK(drive_start(rect, sizeof rect) == OD_CMD_OK);
+    CHECK(od_test_drive_has_rect);
+    CHECK(od_test_drive_rect.x == 8u && od_test_drive_rect.y == 2u);
+    CHECK(od_test_drive_rect.w == 16u && od_test_drive_rect.h == 4u);
+    od_xfer_replace_active();
+
+    setup();
+    authenticate();
+    od_test_drive_has_rect = false;
+    od_xfer_app_set_displayed_etag(0x11223344u);
+    CHECK(drive_start(rect, sizeof rect - 1u) == OD_CMD_NACK);
+    CHECK(!od_test_drive_has_rect);
+
+    memcpy(body, rect, sizeof body);
+    body[5] = body[6] = body[7] = body[8] = 0u;          /* ETAG naming no prior */
+    setup();
+    authenticate();
+    od_xfer_app_set_displayed_etag(0u);
+    CHECK(drive_start(body, sizeof body) == OD_CMD_NACK);
+    CHECK(!od_test_drive_has_rect);
+}
+
 int main(void)
 {
     test_read_ident();
     test_config_persist_before_queue();
     test_nfc_exact_limit();
+    test_drive_rect_wire();
     ref_run_table();
     test_direct_end_barrier();
     test_transport_deadlines();

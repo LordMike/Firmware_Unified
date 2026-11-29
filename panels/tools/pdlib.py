@@ -47,7 +47,7 @@ CAPS = {"bg22": 3120, "esp32": 4096, "nordic": 4096}
 CLASSES = {
     "default": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 4096,
                 "targets": ["esp32", "nordic"]},
-    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": False, "config": 3120, "targets": ["bg22"]},
+    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 3120, "targets": ["bg22"]},
 }
 TYPICAL_BASE = 3 + 2 + 24 + 24 + 32 + 48 + 24 + 32 + 32 + 66 + 130
 
@@ -122,8 +122,13 @@ def mode_seq(body: bytes) -> tuple[bytes, bytes]:
     return (zlib.decompress(seq, -10) if v & SEQ_COMPRESSED else seq), tail
 
 
-# 0xAE tail v1 (docs/REFRESH_MODES.md): host information, the device ignores it.
+# 0xAE tail v1 (docs/REFRESH_MODES.md). EXPERIMENTAL is host information; AREA and FAST
+# (od_drive_rect.h) are read by the device: the mode takes a rectangle, and FAST draws against
+# the prior frame (on a built-in controller, its record of the glass).
 MODE_EXPERIMENTAL = 0x01
+MODE_AREA = 0x02
+MODE_FAST = 0x04
+PARTIAL_FLAGS = {"area": MODE_AREA, "fast": MODE_FAST}
 NO_SCRUB = 0xFF
 # Stock-preset modes flagged experimental, by name -> budget_cost.
 EXPERIMENTAL_YAML_MODES = {"colour16": 1}
@@ -143,8 +148,21 @@ def custom_window(tmin: int, tmax: int, window: tuple[int, int] = CUSTOM_WINDOW_
     return lo, hi
 
 
-def mode_tail(flags: int, cost: int, scrub_before: int = NO_SCRUB) -> bytes:
-    return bytes([1, flags, cost, scrub_before])
+NO_HELD_K = 0xFF
+
+
+def mode_tail(flags: int, cost: int, scrub_before: int = NO_SCRUB, hold_mask: int | None = None,
+              held_k_code: int | None = None, rect_align: int | None = None) -> bytes:
+    """[1][flags][budget_cost][scrub_before][hold_mask][held_k_code][rect_align]; trailing
+    fields optional, a skipped one written as its "none"."""
+    out = bytes([1, flags, cost, scrub_before])
+    if hold_mask is not None or held_k_code is not None or rect_align is not None:
+        out += bytes([hold_mask or 0])
+    if held_k_code is not None or rect_align is not None:
+        out += bytes([NO_HELD_K if held_k_code is None else held_k_code])
+    if rect_align is not None:
+        out += bytes([rect_align])
+    return out
 
 
 def lut_body(slot: int, data: bytes, instance: int = 0) -> bytes:
@@ -675,6 +693,29 @@ def controller_body(ent: dict, instance: int = 0) -> bytes:
                   int(ent.get("parallel_panel", 0)),
                   int(pins.get("miso", CTRL_PIN_NONE)), int(pins.get("en", CTRL_PIN_NONE)),
                   int(pins.get("ite_en", CTRL_PIN_NONE)), 0])
+
+
+# Native-controller modes: a 0xAE with no sequence whose lut_slot[0] is the controller's
+# waveform (shared/core/od_drive_app.h). LOAD_STATE draws nothing: it writes the controller's
+# record of the glass from a frame the host sends.
+IT8951_WAVE = {"INIT": 0, "DU": 1, "GC16": 2, "GL16": 3, "GLR16": 4, "GLD16": 5, "A2": 6, "DU4": 7,
+               "LOAD_STATE": 0xFE}
+NATIVE_SCHEME = {"inherit": 0xFF, "MONO": 0, "GRAY16": 6}
+
+
+def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, bytes]]:
+    """panels.yaml native_controllers[].modes -> (mode_index, 0xAE, body), in order."""
+    out = []
+    for i, m in enumerate(ent.get("modes") or []):
+        slots = [IT8951_WAVE[m["waveform"]]]
+        if "clear" in m:                     # lut_slot[1]: drawn before lut_slot[0]
+            slots.append(IT8951_WAVE[m["clear"]])
+        body = mode_body(i, m["name"], b"", scheme=NATIVE_SCHEME[m.get("scheme", "inherit")],
+                         slots=slots, instance=instance)
+        if "partial" in m:
+            body += mode_tail(PARTIAL_FLAGS[m["partial"]], 0, rect_align=int(m.get("rect_align", 0)))
+        out.append((i, PKT_MODE, body))
+    return out
 
 
 # ----------------------------------------------------------------------------- panels.yaml

@@ -303,6 +303,8 @@ int od_epd_validate(od_epd_t *e)
     bool lut_pending = false;
 
     e->seq_has_window = false;
+    e->seq_has_cs2 = false;
+    e->seq_slice_of = 0u;
     e->seq_has_lut = false;
     e->seq_tail = 0u;
     uint8_t halves = 0u;
@@ -349,6 +351,9 @@ int od_epd_validate(od_epd_t *e)
             }
             if (st.esc == OD_EPD_ESC_IMAGE || st.esc == OD_EPD_ESC_IMAGE_SLICE) {
                 e->seq_tail = i;
+                if (st.esc == OD_EPD_ESC_IMAGE_SLICE && st.a[1] > e->seq_slice_of) {
+                    e->seq_slice_of = st.a[1];
+                }
                 if (st.esc == OD_EPD_ESC_IMAGE_SLICE && st.a[1] == 2u) {
                     halves |= (uint8_t)(1u << st.a[0]);
                 } else {
@@ -360,6 +365,7 @@ int od_epd_validate(od_epd_t *e)
                 lut_pending = true;
             }
             e->seq_has_window = e->seq_has_window || st.esc == OD_EPD_ESC_WINDOW;
+            e->seq_has_cs2 = e->seq_has_cs2 || (st.esc == OD_EPD_ESC_CS_SELECT && st.a[0] != 0u);
         }
     }
     /* Running off the end without an END escape is legal -- the runtime walk
@@ -641,7 +647,7 @@ int od_epd_select_mode(od_epd_t *e, uint8_t mode)
     e->mode = mode;
     e->pass = 0;
     e->paused = false;
-    od_epd_set_window(e, 0u, 0u, e->desc->width, e->desc->height);
+    od_epd_set_window(e, 0u, 0u, e->desc->width, e->desc->height, 1u);
     return OD_OK;
 }
 
@@ -673,7 +679,8 @@ static int resolve_lut(od_epd_t *e, uint8_t slot, uint8_t vsn1)
     return OD_OK;
 }
 
-void od_epd_set_window(od_epd_t *e, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+void od_epd_set_window(od_epd_t *e, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                       uint8_t planes)
 {
     if (e == NULL) {
         return;
@@ -682,6 +689,7 @@ void od_epd_set_window(od_epd_t *e, uint16_t x, uint16_t y, uint16_t w, uint16_t
     e->win_y = y;
     e->win_w = w;
     e->win_h = h;
+    e->win_planes = planes;
 }
 
 #if OD_EPD_WITH_WINDOW
@@ -689,6 +697,14 @@ static bool window_is_panel(const od_epd_t *e)
 {
     return e->win_x == 0u && e->win_y == 0u &&
            e->win_w == e->desc->width && e->win_h == e->desc->height;
+}
+
+/* After od_epd_validate(): whether the sequence can draw the window. */
+static bool window_drawable(const od_epd_t *e)
+{
+    return window_is_panel(e) ||
+           (e->seq_has_window && !e->seq_has_cs2 &&
+            (e->seq_slice_of == 0u || (e->seq_slice_of == 2u && e->win_planes == 2u)));
 }
 #endif
 
@@ -721,7 +737,7 @@ int od_epd_check_pass(od_epd_t *e, uint8_t pass)
     seq_open(e, SRC_MODE, e->mode, m->seq_len);
     vrc = od_epd_validate(e);
 #if OD_EPD_WITH_WINDOW
-    if (vrc == OD_OK && !window_is_panel(e) && !e->seq_has_window) {
+    if (vrc == OD_OK && !window_drawable(e)) {
         vrc = OD_ERR_UNSUP;
     }
 #endif
@@ -756,7 +772,7 @@ int od_epd_begin_pass(od_epd_t *e, uint8_t pass)
         }
     }
 #if OD_EPD_WITH_WINDOW
-    if (!window_is_panel(e) && !e->seq_has_window) {
+    if (!window_drawable(e)) {
         return OD_ERR_UNSUP;
     }
 #endif

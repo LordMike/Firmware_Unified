@@ -149,14 +149,13 @@ supplies it and bb_epaper's `bbepWakeUp` does the same thing.
 | class | targets | packing target (`seq_max`) | steps | WINDOW/FILL | config cap |
 |---|---|---|---|---|---|
 | `default` | ESP32, Nordic (od_epd.h defaults) | 512 B | 128 | yes | 4096 B |
-| `bg22` | EFR32BG22 (`shared/profiles.cmake`) | 512 B | 128 | no | 3120 B |
+| `bg22` | EFR32BG22 (`shared/profiles.cmake`) | 512 B | 128 | yes | 3120 B |
 
 od_epd streams a mode sequence from the stored record through a 128-byte window, so no target
 has a sequence-length cap; the only interpreter bound is `OD_EPD_MAX_SEQ_STEPS` (128 steps, the
 same everywhere). `seq_max` is the generator's packing target: above it, register payloads move
 into a LUT slot. Every panel is still derived for each class separately (`targets.<class>`)
-because BG22 builds without WINDOW/FILL: its partial modes are whole-panel only. A mode that does
-not fit a class is dropped; when even the full mode does not fit, the panel is listed in
+because the classes differ in config cap. A mode that does not fit a class is dropped; when even the full mode does not fit, the panel is listed in
 `bg22_unavailable` (empty since schema_minor 2: the doubled bb_epaper init runs on BG22 too).
 `alternatives[]` stays in the schema but is no longer emitted.
 
@@ -170,7 +169,7 @@ removes or changes the meaning of a field bumps `schema_version`.
 {
   "schema": "opendisplay.drive_presets",
   "schema_version": 1,
-  "schema_minor": 5,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed
+  "schema_minor": 6,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed; 6: native modes (0xAE tails carry AREA/FAST, rect_align)
   "sources": {
     "bb_epaper": "4edfa7f",            // revision the streams were captured from
     "bb_epaper_vendored": "5dccfbb",   // third_party/ copy (drift listed in coverage.md)
@@ -235,7 +234,7 @@ removes or changes the meaning of a field bumps `schema_version`.
       "targets": {                      // per class: same fields as the top level, plus
         "default": {"limits": {"seq_max": 512, "max_steps": 128, "window": true},
                     "status": "equivalent", "modes": [], "packets": [], "fits_config": true, "…": "…"},
-        "bg22":    {"limits": {"seq_max": 512, "max_steps": 128, "window": false}, "…": "…"}
+        "bg22":    {"limits": {"seq_max": 512, "max_steps": 128, "window": true}, "…": "…"}
       },
       "alternatives": [                 // not emitted since minor 2 (readers treat absent as [])
         {"variant": "single_init", "target_class": "bg22", "status": "alternative",
@@ -257,8 +256,11 @@ removes or changes the meaning of a field bumps `schema_version`.
     "0x0BBD": {                         // key: legacy panel_ic_type 3000-3005, "0x%04X"
       "panel_ic_type": 3005, "name": "M5PAPER_960x540", "board": "M5Stack M5Paper (ED047TC1)",
       "controller_class": "IT8951",     // "IT8951" | "PARALLEL"
-      "packets": [{"id": 179, "number": 0, "body_hex": "…"}],   // one 0xB3, the board's default pins
-      "framed_hex": "…",                // append to the config; no 0xAE/0xAF/0xB1 for these ids
+      "packets": [{"id": 179, "number": 0, "body_hex": "…"}],   // one 0xB3, the board's default pins,
+                                        // then (minor 6) its native 0xAE modes: seq_len 0, lut_slot[0]
+                                        // the controller's waveform, 0xFE load-state; lut_slot[1] a
+                                        // waveform drawn first, 0xFF none (od_drive_app.h)
+      "framed_hex": "…",                // append to the config; never 0xAF/0xB0/0xB1 for these ids
       "display_pins": {"clk": 14, "data": 12, "cs": 15, "busy": 27, "reset": 23}  // 0x20 pins the board needs ({} = none)
     }
   }
@@ -302,8 +304,8 @@ Field rules a consumer may rely on:
   multi-pass modes report `full` with `passes` > 1). For a CMD_DRIVE_WRITE_START (0x0085) a host
   picks `mode` = `index`. A partial mode's frame is the rectangle's old plane + new plane
   (`planes: 2`, IMAGE_SLICE 0/2 and 1/2). With `window: true` it takes any rectangle (WINDOW +
-  FILL); with `window: false` (BG22, or a panel whose window could not be derived) od_display
-  accepts only the whole panel.
+  FILL); with `window: false` (a panel whose window could not be derived) od_display accepts
+  only the whole panel.
 - The top-level drive fields (`status`, `verified`, `modes`, `packets`, `framed_hex`, …) are the
   `default` class, identical to `targets.default`. A host writing to a BG22 must use
   `targets.bg22` (or check `fits_target.bg22`): the default packets may carry sequences BG22

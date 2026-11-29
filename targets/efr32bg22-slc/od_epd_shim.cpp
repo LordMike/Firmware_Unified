@@ -135,6 +135,11 @@ bool od_epd_shim_reselect(uint8_t mode_index, od_epd_shim_mode_t *mode_out)
     return true;
 }
 
+void od_epd_shim_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t planes)
+{
+    s_epd.setWindow(x, y, w, h, planes);
+}
+
 bool od_epd_shim_begin_pass(uint8_t pass)
 {
     if (s_epd.beginPass(pass) != BBEP_SUCCESS) {

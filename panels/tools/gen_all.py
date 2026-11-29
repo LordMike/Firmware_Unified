@@ -15,8 +15,8 @@ Pipeline per legacy panel_ic_type (panels/panel_ids.json):
   3. replay: run the encoded packets through shared/core/od_epd.c built with that class's
      limits and compare its bus stream with the bb_epaper one (README accepted differences);
   4. emit drive_presets.json, bbep_streams.json and coverage.md.
-The IT8951 / FastEPD parallel ids get no drive data: drive_presets.json `native_controllers`
-carries their 0xB3 display_controller packet, encoded from panels.yaml.
+The IT8951 / FastEPD parallel ids get no sequence data: drive_presets.json `native_controllers`
+carries their 0xB3 display_controller packet and any native 0xAE modes, encoded from panels.yaml.
 Needs a C/C++ compiler and the bb_epaper clone (OD_BBEP_UPSTREAM); PyYAML only for the
 panels.yaml entries (falls back to the committed presets when it is missing).
 """
@@ -38,7 +38,7 @@ OUT_STREAMS = P.GENERATED / "bbep_streams.json"
 OUT_COVERAGE = P.GENERATED / "coverage.md"
 
 FLOW_ORDER = ("full", "fast", "partial")
-SCHEMA_MINOR = 5
+SCHEMA_MINOR = 6
 GLASS_REPORTS = P.PANELS / "glass_reports.yaml"
 REPORT_FIELDS = ("panel", "target_class", "framed_sha256", "modes", "board", "firmware", "date",
                  "reporter", "source")
@@ -465,7 +465,7 @@ def load_yaml() -> dict[int, dict]:
 
 
 def native_controllers(prev: dict | None) -> dict:
-    """panels.yaml native_controllers -> one 0xB3 packet per legacy panel_ic_type."""
+    """panels.yaml native_controllers -> one 0xB3 per legacy panel_ic_type, then its native modes."""
     doc = load_yaml_doc()
     if doc is None:
         return (prev or {}).get("native_controllers", {})
@@ -473,11 +473,12 @@ def native_controllers(prev: dict | None) -> dict:
     for ent in doc.get("native_controllers") or []:
         num = int(str(ent["id"]), 0)
         body = P.controller_body(ent)
+        pk = [(0, P.PKT_CONTROLLER, body)] + P.native_mode_packets(ent)
         out["0x%04X" % num] = {
             "panel_ic_type": num, "name": ent["name"], "board": ent["board"],
             "controller_class": ent["class"],
-            "packets": [{"id": P.PKT_CONTROLLER, "number": 0, "body_hex": body.hex()}],
-            "framed_hex": P.frame(0, P.PKT_CONTROLLER, body).hex(),
+            "packets": [{"id": pid, "number": n, "body_hex": b.hex()} for n, pid, b in pk],
+            "framed_hex": b"".join(P.frame(n, pid, b) for n, pid, b in pk).hex(),
             "display_pins": ent.get("display_pins") or {},
         }
     return out

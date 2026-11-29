@@ -207,7 +207,7 @@ od_display_rc_t od_display_begin_partial(uint16_t x, uint16_t y, uint16_t w, uin
     if (hdr.passes != 1u) {
         return OD_DISPLAY_BAD_MODE;
     }
-    od_epd_cfg_set_window(x, y, w, h);
+    od_epd_cfg_set_window(x, y, w, h, 2u);   /* old + new planes */
 
     memset(&g, 0, sizeof g);
     g.layout = OD_COLOR_LAYOUT_CONTROLLER_PLANES;

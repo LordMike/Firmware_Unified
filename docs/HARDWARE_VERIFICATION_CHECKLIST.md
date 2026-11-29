@@ -152,6 +152,37 @@ debug build, `photos/ee02_dualcs_*.jpg` rigcam crops). Two defects, both needed:
 - [ ] Nordic: `od_epd_nordic.c` still frames CS per cmd/data call; a dual-CS panel there needs
       the same fix
 
+### EFR32BG22 (`efr32bg22-slc`) — drive-mode rectangles, WINDOW/FILL on (2026-11-29)
+
+Release image `39eed55` (gbl sha256 `b74dc837…`, heap 10,816 B, margin +1,216 B), BLE OTA through
+the AppLoader. Unit **OD18FCAA** (M3 2.9" BWRY, 168x384, JD controller), its `ep29yr_bwry` config
+with two test edits: `partial_bw`'s fixed full-panel `0x83` replaced by a WINDOW step building
+`0x83 [x0][x1][y0][y1] 01` (hi/lo, inclusive) from the rectangle, tail AREA, `rect_align` 8; and
+mode 4 `win_full`, the stock `full` sequence with the same WINDOW `0x83` before `0x10`, tail AREA.
+`colour16`'s mode packet removed for room (3,010 B of 3,120). Both sequences replayed offline
+first (`tests/panels/harness/od_epd_replay.c`): rectangle (8,100,80,40) emits
+`83 00 08 00 57 00 64 00 8b 01`, and mode 0's bus trace is byte-identical to the stored config's.
+Judged by eye (Jonas), 26-27 C.
+- [x] A sequence mode's whole frame unchanged with `OD_EPD_WITH_WINDOW=1`: `full` K/W/Y/R
+      quadrants in place, 20.9 s.
+- [x] `partial_bw` whole panel through the WINDOW `0x83` (window = panel): white band with text
+      over Y/R, the rest held, 3.0 s.
+- [x] `0x0085` RECT, `partial_bw` (8,100,80,40), 800 B on the wire, hold codes for unchanged
+      pixels: white box with text inside the K quadrant, nothing outside it changed, 2.5 s.
+- [x] `0x0085` RECT, `win_full` (96,40,64,60), stock colour waveform, 960 B: K/Y/R bars and text
+      in the box, **only the box flashed**, 20.4 s. The JD `0x83` partial window limits the
+      refresh to the window for the stock colour waveform too, so AREA is valid on this
+      controller.
+- [ ] Held K outside a rectangle over many updates on this unit (it fades under whole-panel
+      `partial_bw`, § BWRY 2.9" `partial_bw` on OD18FCAA).
+- [ ] Rectangles at other alignments (x/w multiples of 4, the 2bpp byte), at the panel edges, and
+      FAST (no FAST mode on this panel yet).
+- [ ] A preset carrying the windowed modes (`panels.yaml` / refresh_modes), not a hand-edited
+      config.
+- ODF4DA34 (M3 2.9" BWRY, was 3.0.0 `be5fa61`) took the same image and test config and drew a
+  `full` frame (20.7 s ACK), unseen: the unit could not be found on the bench. Its original config
+  is backed up outside the repo.
+
 ### EFR32BG22 (`efr32bg22-slc`) — 3.0 rollout on six units, 2026-11-13
 
 Release image `v3/head2` `3c5e1f7` (gbl sha256 `5366fdf2…`, RAM gate heap 9,664 B), delivered by
@@ -1492,6 +1523,76 @@ Open:
       reconnect within 120 s, continue at the reported offset: image completes and boots. Also: no
       reconnect for 120 s aborts the upload (log line), `off = 0` after a drop restarts it, and a
       battery-configured unit does not deep-sleep while the upload is held.
+
+### IT8951 native drive modes, no framebuffer (2026-11-28)
+
+Same board, now OD505CD8. Image `s3-n16r8-extuart` from branch `esp32/it8951-drive-modes`, built
+on f7ea693 plus the native-mode change (before the timeout, temperature and error-code fixes, which
+are host-tested only). Plaintext, unclaimed (writes taken after the 10-minute claim window).
+`screen_timeout_seconds` 0, so the controller was powered off before every frame. The config is
+GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
+
+- [x] Config written and read back with all nine modes. The old NVS config did not carry over.
+- [x] Every mode ACKed through CMD_DRIVE_WRITE, compressed, temperature 24 C. 16-gray frames
+      (1,314,144 B) took 12.4-13.2 s end to end: full/GC16, GL16, GLR16, GLD16, DU4. 1-bit frames
+      (328,536 B) took 5.0-6.0 s: DU, A2, fullbw/GC16, INIT. Then legacy full (5.2 s) and fast (5.0 s).
+- [x] GC16 16-gray full frame correct by eye (2026-11-29).
+- [x] **DU after GC16 ghosts when the controller was powered off in between, and is clean when it
+      stayed powered** (`screen_timeout_seconds` 30, same link; DU then took 2.6 s instead of 5.3 s).
+- [x] **The controller's record of the glass, located and restored.** Probe build (local branch
+      `esp32/it8951-state-probe`) on fw `Seeed_v.0.1` / LUT `3M29T`.
+      - SDRAM is 8 MB; above that it mirrors.
+      - Image buffer at `0x3DBE78`: 8 bpp, `g<<4`, rows mirrored. A load writes only this.
+      - Displayed-state buffer of w*h bytes just below it, near `0x15A3B8`: `g*0x11`, same
+        orientation. Only a refresh writes it, and only where the glass changed.
+      - After a power cut it is not cleared, but decays into noise, which is the cause of the
+        ghosting.
+      - Saving it to ESP32 PSRAM before power-off and burst-writing it back after init (1.4 s for
+        2.6 MB) made a cold DU after GC16 clean by eye.
+- [x] **Device-asks flow, no copy on the device** (2026-11-29). Product image on
+      `esp32/it8951-drive-modes`, plaintext, `screen_timeout_seconds` 0 (cold before every frame).
+      - The first full refresh finds the record at `img_buf - w*h - 8` (boot log). Memory bursts
+        carry each 16-bit word high byte first; without the pair swap nothing matched.
+      - GC16 frame A with an etag, then DU frame B claiming A: refused `ETAG_MISMATCH`. A sent in
+        the load-state mode (13.8 s, nothing drawn), retry DU accepted (3.1 s): clean by eye.
+      - The load-state write must keep the rail up for the retry; it holds it 30 s.
+- [x] **`0x0076` partial through py's partial path**, MONO config with `partial_update_support`
+      1, cold controller: PIPE partial, rect (384,780) 120x227, 713 B on the wire, DU on the
+      rectangle only. Clean by eye, rest of the glass untouched.
+- [x] Legacy FAST on a cold controller runs GC16 (log line), clean by eye.
+- [x] Load-state from a 1-bit prior (MONO config): GC16 1-bit frame A, DU B claiming it refused,
+      A in `loadbw` (6.3 s), DU retry (3.0 s) clean by eye. The 1-bit record mapping holds.
+- [x] **The asking flow through py's `show()`** (fork branch `local/presets-test`, presets from
+      this branch, schema minor 6), cold controller: `gray16` frame A, then `du` frame B with A as
+      the prior. py claimed A, was asked, sent A in `load`, retried: 16.6 s end to end, clean by eye.
+- [x] Stale prior refused: after a reset (boot screen drawn over A), `show du` claiming A raised
+      `DriveEtagMismatchError` at the load-state write; nothing drawn, no record loaded.
+- [x] **Drive-mode rectangles (`0x0085` RECT, mode flags from the `0xAE` tail)** (2026-11-29).
+      One GRAY16 config, `screen_timeout_seconds` 0 (cold before every frame), host script over
+      py's `drive_write(rect=...)`. All clean by eye, nothing outside the rectangles changed:
+      - `gray16` full frame A (GC16, 14.0 s);
+      - `gl16` (FAST) 16-gray rectangle (400,300) 600x400: asked, A loaded in `load` (17.1 s),
+        retry 4.2 s;
+      - `du` (FAST) 1-bit rectangle (1104,696) 480x400 on the same config: asked, the composite
+        loaded (20.8 s), retry 1.3 s;
+      - `full` (AREA, GC16) rectangle (200,960) 400x320: no ask, 4.5 s.
+- [ ] Rectangles on a warm controller (no ask), and A2/DU4/GLR16/GLD16 rectangles.
+- [x] **Mode 0 `full` as INIT then GC16** (`lut_slot[1]` drawn first) (2026-11-29). Product
+      image from `6c21727`, config written from the generated preset (13 modes, mode 1 `gc16` the
+      single GC16, load modes 11/12), cold controller. Clean by eye:
+      - `full` whole frame, twice: the glass flashed, then the frame drew; 14.7 s each;
+      - `gc16` whole frame without the flash, 13.8 s;
+      - `full` rectangle (400,300) 600x400: log `clear 0, waveform 2`, 8.0 s, rest untouched.
+- [x] **Refresh started too soon after the load draws noise or nothing** (2026-11-29, same
+      unit). `full`, `gc16`, `full` rectangle, `gc16` failed on 4 of 4 runs without the wait: one
+      frame came out as the old glass under streaky noise. Every log line was normal: the image
+      buffer read back as sent, GC16 ran its usual 575 ms, no timeout. Waiting for HRDY plus 50 ms
+      before the first DPY_AREA (`DPY_SETTLE_MS`): 3 runs, every frame clean by eye (one of them
+      only the last frame watched). Intermittent by nature: watch for it on other IT8951 boards.
+- [ ] Warm partials (rail held by the keep-alive window).
+- [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
+- [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
+- [ ] The timeout, temperature and error-code fixes on hardware; the boot screen on this image.
 
 ---
 

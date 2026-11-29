@@ -73,6 +73,10 @@ bool od_epd_shim_drive_begin(uint8_t display_instance, uint8_t mode_index,
 /* Select a different mode on an already-begun panel, for temp_policy SUBSTITUTE. */
 bool od_epd_shim_reselect(uint8_t mode_index, od_epd_shim_mode_t *mode_out);
 
+/* Narrow WINDOW/FILL to a rectangle for every pass of the selected mode. After
+ * od_epd_shim_drive_begin / _reselect, which reset it, and before od_epd_shim_begin_pass. */
+void od_epd_shim_set_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t planes);
+
 /* Power the glass and run the drive sequence up to pass `pass`'s image marker. */
 bool od_epd_shim_begin_pass(uint8_t pass);
 

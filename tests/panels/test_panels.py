@@ -74,10 +74,10 @@ class Schema(unittest.TestCase):
         self.assertEqual(PRESETS["schema"], "opendisplay.drive_presets")
         self.assertEqual(PRESETS["schema_version"], 1)
         self.assertGreaterEqual(PRESETS["schema_minor"], 2)
-        # od_epd streams sequences from storage: one step cap everywhere, BG22 only lacks WINDOW/FILL
+        # od_epd streams sequences from storage: one step cap everywhere, WINDOW/FILL everywhere
         self.assertEqual(CLASSES["bg22"]["seq_max"], 512)
         self.assertEqual(CLASSES["bg22"]["max_steps"], 128)
-        self.assertFalse(CLASSES["bg22"]["window"])
+        self.assertTrue(CLASSES["bg22"]["window"])
         self.assertEqual(CLASSES["default"]["seq_max"], 512)
         self.assertEqual(CLASSES["default"]["max_steps"], 128)
         self.assertTrue(CLASSES["default"]["window"])
@@ -358,13 +358,13 @@ class Equivalence(unittest.TestCase):
                     self.assertEqual(G.compare(ref, got)["equal"], v["status"] == "equivalent")
         self.assertGreaterEqual(n, 120)
 
-    def test_default_window_mode_refused_by_bg22(self):
-        """The BG22-built interpreter really refuses what the bg22 view leaves out (WINDOW/FILL)."""
+    def test_window_mode_runs_on_bg22(self):
+        """The bg22 view keeps WINDOW/FILL modes, and the BG22-built interpreter runs them."""
         e = PRESETS["panels"]["0x001F"]
-        m = next(m for m in e["modes"] if m["window"])
-        self.assertFalse(any(x["window"] for x in e["targets"]["bg22"]["modes"]))
-        rc, _ = P.replay(bytes.fromhex(e["framed_hex"]), str(m["index"]), "bg22", [e["width"], e["height"]])
-        self.assertNotEqual(rc, 0)
+        m = next(m for m in e["targets"]["bg22"]["modes"] if m["window"])
+        t = e["targets"]["bg22"]
+        rc, _ = P.replay(bytes.fromhex(t["framed_hex"]), str(m["index"]), "bg22", [e["width"], e["height"]])
+        self.assertEqual(rc, 0)
 
     def test_long_double_init_runs_on_bg22(self):
         """Full flows longer than the old 128 B BG22 cap (the doubled bb_epaper init) now run there
@@ -585,14 +585,53 @@ class NativeControllers(unittest.TestCase):
         self.assertEqual({e["panel_ic_type"] for e in nc.values()}, set(self.WANT))
         for key, e in nc.items():
             self.assertEqual(key, "0x%04X" % e["panel_ic_type"])
-            (pk,) = e["packets"]
+            pk = e["packets"][0]
             b = bytes.fromhex(pk["body_hex"])
             self.assertEqual((pk["id"], pk["number"], len(b)), (0xB3, 0, 12), key)
-            self.assertEqual(e["framed_hex"], P.frame(0, 0xB3, b).hex(), key)
+            self.assertEqual(e["framed_hex"],
+                             "".join(P.frame(p["number"], p["id"], bytes.fromhex(p["body_hex"])).hex()
+                                     for p in e["packets"]), key)
             self.assertEqual((b[0], b[1], b[6], b[11]), (0, 0, 0x7F, 0), key)
             got = (b[2], b[3], b[4] | b[5] << 8, b[7], b[8], b[9], b[10])
             self.assertEqual(got, self.WANT[e["panel_ic_type"]], key)
             self.assertNotIn(key, PRESETS["panels"])
+
+    # The E1003 carries native modes; every other native board only its 0xB3.
+    MODES = {3000: 13, 3001: 13}
+
+    def test_native_modes(self):
+        for key, e in PRESETS["native_controllers"].items():
+            modes = e["packets"][1:]
+            self.assertEqual(len(modes), self.MODES.get(e["panel_ic_type"], 0), key)
+            names = set()
+            for i, pk in enumerate(modes):
+                b = bytes.fromhex(pk["body_hex"])
+                name = b[2:14].rstrip(b"\0").decode()
+                with self.subTest(key=key, mode=name):
+                    self.assertEqual((pk["id"], pk["number"], b[0], b[1]), (0xAE, i, 0, i))
+                    self.assertEqual(b[35:37], b"\0\0")                # seq_len 0
+                    tail = b[37:]
+                    if b[19] == 0xFE:                                # load-state: no rectangle
+                        self.assertEqual(tail, b"")
+                    else:
+                        # [1][AREA 2 | FAST 4][cost 0][scrub none][hold 0][held_k none][rect_align]: GC16 and
+                        # INIT draw from nothing, every other waveform against the record.
+                        flags = 0x02 if b[19] in (0, 2) else 0x04
+                        align = 2 if b[14] == 6 else 0
+                        self.assertEqual(tail, bytes([1, flags, 0, 0xFF, 0, 0xFF, align]))
+                    self.assertEqual(b[15], 1)                       # one pass
+                    self.assertIn(b[14], (0xFF, 0, 6))               # inherit, MONO, GRAY16
+                    self.assertTrue(b[19] <= 7 or b[19] == 0xFE, b[19])
+                    # lut_slot[1]: INIT drawn before GC16 (mode 0), else none
+                    self.assertIn(b[20], (0x00, 0xFF) if b[19] == 2 else (0xFF,))
+                    self.assertEqual(b[21:27], b"\xff" * 6)
+                    self.assertNotIn(name, ("fast", "partial"))     # reserved host names
+                    names.add(name)
+            if modes:
+                first = bytes.fromhex(modes[0]["body_hex"])
+                # mode 0: INIT then GC16 at 0x20's scheme
+                self.assertEqual((first[14], first[19], first[20]), (0xFF, 2, 0), key)
+                self.assertTrue({"load", "loadbw"} <= names, key)
 
 
 class Nrf52811Presets(unittest.TestCase):

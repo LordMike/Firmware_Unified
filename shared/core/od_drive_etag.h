@@ -15,6 +15,7 @@
 #include "od_xfer_app.h"
 #include "opendisplay_protocol.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #if OD_CAP_DRIVE_WRITE
@@ -25,10 +26,12 @@
 /* Consumes old_etag from *tail when flags carry ETAG. Returns 0, OD_ERR_DRIVE_BAD_ARGS for a
  * short body, or OD_ERR_DRIVE_ETAG_MISMATCH with the displayed etag cleared. old_etag 0 claims
  * nothing and always passes. */
-static inline uint8_t od_drive_etag_check(uint8_t flags, od_span_t *tail)
+/* *claimed: the START named a non-zero old_etag and it matched. */
+static inline uint8_t od_drive_etag_check_claim(uint8_t flags, od_span_t *tail, bool *claimed)
 {
     uint32_t old_etag;
 
+    *claimed = false;
     if ((flags & DRIVE_WRITE_FLAG_ETAG) == 0u) {
         return 0u;
     }
@@ -42,7 +45,15 @@ static inline uint8_t od_drive_etag_check(uint8_t flags, od_span_t *tail)
         od_xfer_app_set_displayed_etag(0u);
         return OD_ERR_DRIVE_ETAG_MISMATCH;
     }
+    *claimed = old_etag != 0u;
     return 0u;
+}
+
+static inline uint8_t od_drive_etag_check(uint8_t flags, od_span_t *tail)
+{
+    bool claimed;
+
+    return od_drive_etag_check_claim(flags, tail, &claimed);
 }
 
 #endif /* OD_CAP_DRIVE_WRITE */

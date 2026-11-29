@@ -13,6 +13,7 @@
 
 #include "od_display_drive.h"
 #include "od_drive_etag.h"
+#include "od_drive_rect.h"
 #include "od_epd_lut.h"
 #include "od_reply.h"
 #include "od_xfer.h"
@@ -48,6 +49,9 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     uint8_t mode_used;
     int8_t  temp_c = (int8_t)0x7F;
     uint8_t r[5];
+    od_drive_rect_t rect;
+    bool has_rect;
+    bool claimed;
     int rc;
 
     if (body.p == NULL || body.n < DRIVE_START_HDR) {
@@ -59,17 +63,21 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     if ((body.p[2] & DRIVE_WRITE_FLAG_INLINE_LUT) != 0u) {
         return nack(ctx, OD_ERR_DRIVE_UNSUPPORTED, body.p[0]);
     }
-    if (body.p[3] != 0u || body.p[4] != 0u || (body.p[2] & DRIVE_WRITE_FLAG_RESERVED) != 0u) {
+    if (body.p[3] != 0u || body.p[4] != 0u || (body.p[2] & OD_DRIVE_FLAG_RESERVED_NO_RECT) != 0u) {
         return nack(ctx, OD_ERR_DRIVE_BAD_ARGS, body.p[0]);
     }
     /* ETAG (2.5): checked before any panel I/O; old_etag is not stream data. */
     od_span_t payload = od_span_drop(body, DRIVE_START_HDR);
     {
-        const uint8_t err = od_drive_etag_check(body.p[2], &payload);
+        const uint8_t err = od_drive_etag_check_claim(body.p[2], &payload, &claimed);
 
         if (err != 0u) {
             return nack(ctx, err, body.p[0]);
         }
+    }
+    /* RECT (od_drive_rect.h) follows old_etag and must claim the displayed frame. */
+    if (!od_drive_rect_take(body.p[2], &payload, &rect, &has_rect) || (has_rect && !claimed)) {
+        return nack(ctx, OD_ERR_DRIVE_BAD_ARGS, body.p[0]);
     }
     /* From here the glass may change: only END's new_etag names what it shows next. */
     od_xfer_app_set_displayed_etag(0u);
@@ -77,6 +85,7 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     mode_used = body.p[0];
     rc = od_display_drive_write_start(body.p[0], body.p[1], body.p[2],
                                       payload.p, (uint16_t)payload.n,
+                                      has_rect ? &rect : NULL,
                                       &passes, &mode_used, &temp_c);
     if (rc != 0) {
         return nack(ctx, (uint8_t)(-rc), body.p[0]);

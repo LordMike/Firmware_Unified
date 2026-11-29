@@ -4,9 +4,13 @@
  * This selects the mode, applies its temp_policy and brings the panel up for pass 0; the shared
  * transfer layer then carries DATA (0x0071) and END (0x0072). Wire behaviour matches
  * targets/efr32bg22-slc/od_cmd_drive.c, which keeps its own copy over its own panel adapter.
+ * With OD_DRIVE_NATIVE, a display on a built-in controller driver takes the native branch
+ * instead: its modes name a controller waveform (od_drive_app.h), not a sequence. Flag RECT
+ * draws a mode on a rectangle (od_drive_rect.h).
  */
 #include "od_cmd_app.h"
 
+#include "od_cfg_index.h"
 #include "od_color.h"
 #include "od_drive_app.h"
 #include "od_epd.h"
@@ -15,6 +19,7 @@
 #include "od_reply.h"
 #include "od_xfer.h"
 #include "od_drive_etag.h"
+#include "od_drive_rect.h"
 #include "od_xfer_app.h"
 #include "opendisplay_protocol.h"
 #include "opendisplay_structs.h"
@@ -25,6 +30,18 @@
 
 /* [mode][refresh][flags][rsv:2] before any payload tail. */
 #define DRIVE_START_HDR 5u
+
+/* 0xAE head offsets (struct DisplayModeHead). */
+#define MODE_OFF_SCHEME  14u
+#define MODE_OFF_PASSES  15u
+#define MODE_OFF_TMIN    16u
+#define MODE_OFF_SLOT    19u
+#define MODE_OFF_SEQLEN  35u
+#define MODE_HEAD        37u
+OD_STATIC_ASSERT(sizeof(struct DisplayModeHead) == MODE_HEAD, "0xAE head size");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, color_scheme) == MODE_OFF_SCHEME, "0xAE scheme");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, lut_slot) == MODE_OFF_SLOT, "0xAE lut_slot");
+OD_STATIC_ASSERT(offsetof(struct DisplayModeHead, seq_len) == MODE_OFF_SEQLEN, "0xAE seq_len");
 
 static od_cmd_result_t nack(const od_cmd_ctx_t *ctx, uint8_t err, uint8_t mode)
 {
@@ -41,11 +58,142 @@ static uint8_t pass_error(int rc)
          : rc == OD_EPD_RC_BUSY ? OD_ERR_DRIVE_PANEL_BUSY : OD_ERR_DRIVE_NO_CONFIG;
 }
 
+#if OD_DRIVE_NATIVE
+
+typedef struct {
+    uint8_t color_scheme;
+    uint8_t waveform;
+    uint8_t clear;       /* lut_slot[1]: drawn before waveform, OD_DRIVE_NATIVE_NONE for none */
+    int8_t  temp_min_c;
+    int8_t  temp_max_c;
+    uint8_t temp_policy;
+} native_mode_t;
+
+/* The first 0xAE of `instance` with this mode_index, as a native mode: one pass, no sequence.
+ * BAD_MODE when there is none; SEQ_UNSUPPORTED when it carries a sequence, which a built-in
+ * controller does not run. */
+static uint8_t native_mode(uint8_t instance, uint8_t mode, native_mode_t *out)
+{
+    for (int i = 0; i < od_cfg_index_count(); i++) {
+        const od_cfg_entry_t *e = od_cfg_index_entry(i);
+        uint8_t h[MODE_HEAD];
+
+        if (e == NULL || e->type != OD_PKT_DISPLAY_MODE || e->instance != instance ||
+            e->sub != mode) {
+            continue;
+        }
+        if (e->len < MODE_HEAD || od_cfg_read(e, 0u, h, sizeof h) != sizeof h ||
+            h[MODE_OFF_PASSES] != 1u ||
+            (h[MODE_OFF_SEQLEN] | h[MODE_OFF_SEQLEN + 1u]) != 0u) {
+            return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
+        }
+        out->color_scheme = h[MODE_OFF_SCHEME];
+        out->temp_min_c = (int8_t)h[MODE_OFF_TMIN];
+        out->temp_max_c = (int8_t)h[MODE_OFF_TMIN + 1u];
+        out->temp_policy = h[MODE_OFF_TMIN + 2u];
+        out->waveform = h[MODE_OFF_SLOT];
+        out->clear = h[MODE_OFF_SLOT + 1u];
+        return 0u;
+    }
+    return OD_ERR_DRIVE_BAD_MODE;
+}
+
+/* min == max == 0 is the zero-filled "no window declared". */
+static bool native_temp_ok(const native_mode_t *m, int8_t t)
+{
+    return t == OD_DRIVE_TEMP_UNKNOWN || (m->temp_min_c == 0 && m->temp_max_c == 0) ||
+           (t >= m->temp_min_c && t <= m->temp_max_c);
+}
+
+/* temp_policy as od_epd_cfg_select_policy() applies it to sequence modes. */
+static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16_t inline_len,
+                            bool prior_claimed, const od_drive_rect_t *rect, uint8_t *mode,
+                            uint8_t *passes, int8_t *temp_c, od_color_geometry_t *geom)
+{
+    native_mode_t m;
+    od_drive_mode_ext_t x;
+    uint8_t scheme;
+    uint8_t rc;
+
+    if ((flags & DRIVE_WRITE_FLAG_PIPELINED) != 0u || inline_len != 0u) {
+        return OD_ERR_DRIVE_UNSUPPORTED;
+    }
+    od_xfer_replace_active();
+    od_drive_app_abort();
+    if (od_cfg_index_build() < 0) {
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    rc = native_mode(d->instance_number, *mode, &m);
+    if (rc != 0u) {
+        return rc;
+    }
+    *temp_c = od_drive_app_temp_c();
+    if (!native_temp_ok(&m, *temp_c)) {
+        if (m.temp_policy == OD_DRIVE_TEMP_REJECT) {
+            return OD_ERR_DRIVE_TEMP_RANGE;
+        }
+        if (m.temp_policy == OD_DRIVE_TEMP_SUBSTITUTE) {
+            if (rect != NULL || *mode == 0u || native_mode(d->instance_number, 0u, &m) != 0u ||
+                !native_temp_ok(&m, *temp_c)) {
+                return OD_ERR_DRIVE_TEMP_RANGE;
+            }
+            *mode = 0u;
+        }
+    }
+    x = od_drive_mode_ext(d->instance_number, *mode);
+    scheme = m.color_scheme == 0xFFu ? d->color_scheme : m.color_scheme;
+    if (!od_drive_app_native_accepts(scheme, m.waveform) ||
+        (m.clear != OD_DRIVE_NATIVE_NONE &&
+         (m.waveform == OD_DRIVE_NATIVE_LOAD_STATE || m.clear == OD_DRIVE_NATIVE_LOAD_STATE ||
+          !od_drive_app_native_accepts(scheme, m.clear)))) {
+        return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
+    }
+    if (rect != NULL && m.waveform == OD_DRIVE_NATIVE_LOAD_STATE) {
+        return OD_ERR_DRIVE_UNSUPPORTED;
+    }
+    if (rect != NULL) {
+        rc = od_drive_rect_geometry(d, scheme, rect, &x, false, geom);
+        if (rc != 0u) {
+            return rc;
+        }
+    } else if (od_color_display_geometry(d, scheme, geom) != OD_COLOR_OK) {
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    /* The caller has already cleared the displayed etag, as a mismatch must. A rectangle is
+     * never redrawn as a full refresh: it asks. */
+    if (m.waveform != OD_DRIVE_NATIVE_LOAD_STATE &&
+        !od_drive_app_native_ready(&m.waveform, (x.flags & OD_DRIVE_MODE_FLAG_FAST) != 0u,
+                                   prior_claimed, rect == NULL)) {
+        return OD_ERR_DRIVE_ETAG_MISMATCH;
+    }
+    if (!od_drive_app_native_adopt(geom, scheme, m.clear, m.waveform, rect)) {
+        od_drive_app_abort();
+        return OD_ERR_DRIVE_NO_CONFIG;
+    }
+    *passes = 1u;
+    return 0u;
+}
+#endif
+
 static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od_span_t tail,
-                           uint8_t *passes, int8_t *temp_c, od_color_geometry_t *geom)
+                           bool prior_claimed, const od_drive_rect_t *rect, uint8_t *passes,
+                           int8_t *temp_c, od_color_geometry_t *geom)
 {
     const struct DisplayConfig *d = od_drive_app_display();
+    const uint8_t asked = *mode;
     od_epd_cfg_mode_t hdr;
+    uint8_t scheme;
+
+#if OD_DRIVE_NATIVE
+    if (d != NULL && od_drive_app_native()) {
+        if (od_drive_app_panel_busy()) {
+            return OD_ERR_DRIVE_PANEL_BUSY;
+        }
+        return native_begin(d, flags, inline_len, prior_claimed, rect, mode, passes, temp_c,
+                            geom);
+    }
+#endif
+    (void)prior_claimed;
 
     /* The windowed path is not implemented for a config-declared mode. */
     if ((flags & DRIVE_WRITE_FLAG_PIPELINED) != 0u) {
@@ -71,7 +219,31 @@ static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od
             return err;
         }
     }
-    if (od_color_display_geometry(d, hdr.color_scheme == 0xFFu ? d->color_scheme : hdr.color_scheme, geom) != OD_COLOR_OK) {
+    scheme = hdr.color_scheme == 0xFFu ? d->color_scheme : hdr.color_scheme;
+    if (rect != NULL) {
+#if OD_EPD_WITH_WINDOW
+        const od_drive_mode_ext_t x = od_drive_mode_ext(d->instance_number, *mode);
+        const bool fast = (x.flags & OD_DRIVE_MODE_FLAG_FAST) != 0u;
+        uint8_t rc;
+
+        if (*mode != asked) {
+            return OD_ERR_DRIVE_TEMP_RANGE;
+        }
+        if (fast && hdr.passes != 1u) {
+            return OD_ERR_DRIVE_UNSUPPORTED;
+        }
+        rc = od_drive_rect_geometry(d, scheme, rect, &x, fast, geom);
+        if (rc != 0u) {
+            return rc;
+        }
+        /* After mode selection, which resets the window, and before any pass begins. A sequence
+         * with no WINDOW step is refused by the pass check. */
+        od_epd_cfg_set_window(rect->x, rect->y, rect->w, rect->h, od_drive_rect_planes(geom));
+#else
+        (void)asked;
+        return OD_ERR_DRIVE_UNSUPPORTED;
+#endif
+    } else if (od_color_display_geometry(d, scheme, geom) != OD_COLOR_OK) {
         return OD_ERR_DRIVE_NO_CONFIG;
     }
     if (inline_len != 0u) {
@@ -115,6 +287,10 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     uint16_t inline_len = 0u;
     bool compressed;
     od_span_t tail;
+    bool prior_claimed;
+    bool has_rect;
+    od_drive_rect_t rect;
+    uint32_t shown;
     uint8_t r[5];
 
     if (body.p == NULL || body.n < DRIVE_START_HDR) {
@@ -128,22 +304,34 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     } else if (body.p[3] != 0u || body.p[4] != 0u) {
         return nack(ctx, OD_ERR_DRIVE_BAD_ARGS, body.p[0]);
     }
-    if ((body.p[2] & DRIVE_WRITE_FLAG_RESERVED) != 0u) {
+    if ((body.p[2] & OD_DRIVE_FLAG_RESERVED_NO_RECT) != 0u) {
         return nack(ctx, OD_ERR_DRIVE_BAD_ARGS, body.p[0]);
     }
     mode = body.p[0];
     compressed = (body.p[2] & DRIVE_WRITE_FLAG_COMPRESSED) != 0u;
     tail = od_span_drop(body, DRIVE_START_HDR);
-    err = od_drive_etag_check(body.p[2], &tail);
+    err = od_drive_etag_check_claim(body.p[2], &tail, &prior_claimed);
     if (err != 0u) {
         return nack(ctx, err, body.p[0]);
+    }
+    if (!od_drive_rect_take(body.p[2], &tail, &rect, &has_rect) ||
+        (has_rect && !prior_claimed)) {
+        return nack(ctx, OD_ERR_DRIVE_BAD_ARGS, body.p[0]);
     }
 
     /* From here the glass may change (drive_begin aborts whatever was running): only END's
      * new_etag names what it shows next, accepted or refused. */
+    shown = od_xfer_app_displayed_etag();
     od_xfer_app_set_displayed_etag(0u);
-    err = drive_begin(&mode, body.p[2], inline_len, tail, &passes, &temp_c, &geom);
+    err = drive_begin(&mode, body.p[2], inline_len, tail, prior_claimed,
+                      has_rect ? &rect : NULL, &passes, &temp_c, &geom);
     if (err != 0u) {
+        /* A native controller asking for the prior it lost: the claim matched and nothing was
+         * drawn, so the glass still shows it. Keeping the etag lets the host prove that by
+         * claiming it again on the load-state write. */
+        if (err == OD_ERR_DRIVE_ETAG_MISMATCH && prior_claimed) {
+            od_xfer_app_set_displayed_etag(shown);
+        }
         return nack(ctx, err, body.p[0]);
     }
     expected = geom.total_bytes * passes + inline_len;

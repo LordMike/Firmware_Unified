@@ -4,7 +4,7 @@
  *
  * W/H is the panel size WINDOW/FILL resolve against; x y w h narrows the window to a partial
  * rectangle (od_epd_set_window), as od_display does for a partial update. Built once per
- * target class: the defaults, and BG22's -DOD_EPD_WITH_WINDOW=0 (shared/profiles.cmake). The
+ * target class: the defaults, and -DOD_EPD_WITH_WINDOW=0 (Telink). The
  * mode sequence is read from the packet buffer through io->seq_read, as on a target.
  *
  * packets.bin holds framed length-prefixed packets ([number][id][len:2 LE][body]) as a
@@ -230,7 +230,7 @@ int main(int argc, char **argv)
     if (rc) return 10 - rc;
     if (argc == 9) {
         od_epd_set_window(&e, (uint16_t)atoi(argv[5]), (uint16_t)atoi(argv[6]),
-                          (uint16_t)atoi(argv[7]), (uint16_t)atoi(argv[8]));
+                          (uint16_t)atoi(argv[7]), (uint16_t)atoi(argv[8]), 2u);
     }
     for (uint8_t p = 0; p < e.active.passes; p++) {
         printf("M pass %u\n", p);
