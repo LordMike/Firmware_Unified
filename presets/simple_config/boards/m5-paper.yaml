@@ -33,7 +33,7 @@ display:
 power_defaults:
   battery_sense_pin: 35
   battery_sense_enable_pin: 0xff
-  voltage_scaling_factor: 0xae
+  voltage_scaling_factor: 2000  # 2:1 divider: ratio x1000
   deep_sleep_current_ua: 0
   capacity_estimator: 1
 binary_inputs:

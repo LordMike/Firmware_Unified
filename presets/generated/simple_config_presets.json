@@ -230,7 +230,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 6,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
     },
     "led": [
@@ -483,7 +483,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 6,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
     },
     "led": [
@@ -612,7 +612,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 21,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0,
      "capacity_estimator": 5
     },
@@ -780,7 +780,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 21,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0,
      "capacity_estimator": 5
     },
@@ -950,7 +950,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 40,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "capacity_estimator": 5
     },
     "led": [
@@ -1125,7 +1125,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 6,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
     }
    },
@@ -1393,7 +1393,7 @@
     "power_defaults": {
      "battery_sense_pin": 255,
      "battery_sense_enable_pin": 255,
-     "voltage_scaling_factor": 1000
+     "voltage_scaling_factor": 0
     }
    },
    "packets": [
@@ -1479,7 +1479,7 @@
     "power_defaults": {
      "battery_sense_pin": 255,
      "battery_sense_enable_pin": 255,
-     "voltage_scaling_factor": 1000
+     "voltage_scaling_factor": 0
     }
    },
    "packets": [
@@ -3178,7 +3178,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 21,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0,
      "capacity_estimator": 5
     },
@@ -3654,7 +3654,7 @@
     "power_defaults": {
      "battery_sense_pin": 1,
      "battery_sense_enable_pin": 6,
-     "voltage_scaling_factor": 177,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
     },
     "led": [
@@ -3853,7 +3853,7 @@
     "power_defaults": {
      "battery_sense_pin": 3,
      "battery_sense_enable_pin": 255,
-     "voltage_scaling_factor": 161,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0,
      "capacity_estimator": 1
     },
@@ -3982,7 +3982,7 @@
      "battery_sense_enable_pin": 43,
      "battery_sense_flags": 0,
      "capacity_estimator": 1,
-     "voltage_scaling_factor": 161,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0
     },
     "sensor_data": [
@@ -4135,7 +4135,7 @@
     "power_defaults": {
      "battery_sense_pin": 35,
      "battery_sense_enable_pin": 255,
-     "voltage_scaling_factor": 174,
+     "voltage_scaling_factor": 2000,
      "deep_sleep_current_ua": 0,
      "capacity_estimator": 1
     },

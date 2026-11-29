@@ -32,7 +32,7 @@ display:
 power_defaults:
   battery_sense_pin: 1
   battery_sense_enable_pin: 40
-  voltage_scaling_factor: 0xb1
+  voltage_scaling_factor: 2000  # 2:1 divider: ratio x1000
   capacity_estimator: 5
 led:
   - instance_number: 0x00
