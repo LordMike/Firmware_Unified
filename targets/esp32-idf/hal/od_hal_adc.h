@@ -53,9 +53,10 @@ void od_hal_adc_set_resolution(uint8_t bits);
 int od_hal_adc_read(uint8_t pin);
 
 /* Millivolts at the pin through IDF's eFuse ADC calibration (curve fitting on S3/C3/C6, line
- * fitting on classic ESP32), or -1 if the pin is not readable, the driver failed, or the chip
- * has no calibration data for the pin's attenuation. -1, not 0, for the reason in the header
- * note: the battery path publishes what it computes, and 0 mV would read as a dead battery.
+ * fitting on classic ESP32). A chip with no calibration data for the pin's attenuation gets the
+ * raw count scaled by a nominal full scale instead (warned once). -1 if the pin is not readable
+ * or the driver failed. -1, not 0, for the reason in the header note: the battery path
+ * publishes what it computes, and 0 mV would read as a dead battery.
  * Uses the same channel configuration, attenuation and warn-once handling as
  * od_hal_adc_read(); the resolution setting does not apply. */
 int od_hal_adc_read_mv(uint8_t pin);

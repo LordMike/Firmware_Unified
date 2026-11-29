@@ -949,6 +949,22 @@ static float readBatteryVoltageUncached() {
     uint8_t sensePin = globalConfig.power_option.battery_sense_pin;
     uint8_t enablePin = globalConfig.power_option.battery_sense_enable_pin;
     uint16_t scalingFactor = globalConfig.power_option.voltage_scaling_factor;
+    if (scalingFactor == 0) return -1.0;
+    // voltage_scaling_factor >= kRatioFactorMin is the divider ratio x1000 (a 2:1 divider is
+    // 2000), applied to calibrated millivolts at the pin: one value per board, from the resistors.
+    // A divider ratio is never below 1, so anything smaller is a raw-count factor
+    // (V = raw * factor / 100000) that was tuned on one unit and carries that chip's ADC error.
+    // Those are still read as before, so a config written for older firmware keeps working.
+    static constexpr uint16_t kRatioFactorMin = 1000;
+    const bool ratio = scalingFactor >= kRatioFactorMin;
+    if (!ratio) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            od_log_warn("voltage_scaling_factor %u is a raw-count factor; write the divider ratio "
+                        "x1000 (2:1 = 2000) for a calibrated reading", (unsigned)scalingFactor);
+        }
+    }
     od_hal_gpio_config_input(sensePin, false, false);
     if (enablePin != 0xFF) {
         od_hal_gpio_config_output(enablePin, true);
@@ -956,16 +972,28 @@ static float readBatteryVoltageUncached() {
     }
     const int numSamples = 10;
     uint32_t adcSum = 0;
+    bool readFailed = false;
     for (int i = 0; i < numSamples; i++) {
-        adcSum += od_hal_adc_read(sensePin);
+        if (ratio) {
+            const int mv = od_hal_adc_read_mv(sensePin);
+            if (mv < 0) {
+                readFailed = true;
+                break;
+            }
+            adcSum += (uint32_t)mv;
+        } else {
+            adcSum += od_hal_adc_read(sensePin);
+        }
         od_hal_delay_ms(2);
     }
-    uint32_t adcAverage = adcSum / numSamples;
     if (enablePin != 0xFF) {
         od_hal_gpio_write(enablePin, false);
     }
-    if (scalingFactor > 0) return (adcAverage * scalingFactor) / (100000.0);
-    return -1.0;
+    // A failed read is "unknown", not a plausible 0.0 V (see od_hal_adc.h).
+    if (readFailed) return -1.0;
+    uint32_t adcAverage = adcSum / numSamples;
+    if (ratio) return (adcAverage * scalingFactor) / (1000000.0);
+    return (adcAverage * scalingFactor) / (100000.0);
 }
 
 static constexpr uint32_t kBatteryVoltageTtlMs = 30000u;

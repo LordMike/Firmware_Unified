@@ -162,16 +162,37 @@ static adc_cali_handle_t cali_for(adc_atten_t atten)
         .unit_id  = ADC_UNIT_1,
         .atten    = atten,
         .bitwidth = ADC_BITWIDTH_DEFAULT,
+        /* Used only by a classic ESP32 with neither Two Point nor Vref in eFuse; 1100 mV is
+         * the nominal Vref. */
+        .default_vref = 1100,
     };
     err = adc_cali_create_scheme_line_fitting(&cfg, &s_cali[i]);
 #endif
     if (err != ESP_OK) {
         /* Once per attenuation: tried is set above, so this path is not re-entered. */
         s_cali[i] = NULL;
-        od_log_warn("ADC calibration unavailable for %s (err %d); calibrated reads return -1",
+        od_log_warn("ADC calibration unavailable for %s (err %d); using nominal full scale",
                     i ? "12 dB" : "0 dB", (int)err);
     }
     return s_cali[i];
+}
+
+/* Nominal full scale at the native width, for a chip without calibration data (an early
+ * S3/C3/C6 with no ADC eFuse version). The 12 dB S3 figure sits between Seeed's EE04 constant
+ * (7.16 V over a 2:1 divider = 3580 mV) and a metered NM-EPD-420 (3420 mV). The others are
+ * the datasheet ranges and have not been metered on a board here. */
+static int nominal_full_scale_mv(adc_atten_t atten)
+{
+    if (atten == ADC_ATTEN_DB_0) {
+        return 950;
+    }
+#if CONFIG_IDF_TARGET_ESP32S3
+    return 3500;
+#elif CONFIG_IDF_TARGET_ESP32
+    return 3900;
+#else
+    return 3300;
+#endif
 }
 
 int od_hal_adc_read_mv(uint8_t pin)
@@ -184,10 +205,14 @@ int od_hal_adc_read_mv(uint8_t pin)
     const adc_atten_t atten = s_atten_set[chan] ? (adc_atten_t)s_atten[chan] : ADC_ATTEN_DB_12;
     adc_cali_handle_t cali = cali_for(atten);
     int mv = 0;
-    if (!cali || adc_cali_raw_to_voltage(cali, raw, &mv) != ESP_OK) {
-        return -1;
+    if (cali) {
+        if (adc_cali_raw_to_voltage(cali, raw, &mv) != ESP_OK) {
+            return -1;
+        }
+        return mv;
     }
-    return mv;
+    const int full = (1 << SOC_ADC_RTC_MAX_BITWIDTH) - 1;
+    return (int)(((int64_t)raw * nominal_full_scale_mv(atten) + full / 2) / full);
 }
 
 /* ------------------------------------------------------------------ die temperature

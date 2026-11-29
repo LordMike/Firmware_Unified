@@ -36,7 +36,7 @@ power_defaults:
   battery_sense_enable_pin: 43
   battery_sense_flags: 0x00
   capacity_estimator: 1
-  voltage_scaling_factor: 161
+  voltage_scaling_factor: 2000  # 2:1 divider: ratio x1000
   deep_sleep_current_ua: 0
 binary_inputs:
   - instance_number: 0x00

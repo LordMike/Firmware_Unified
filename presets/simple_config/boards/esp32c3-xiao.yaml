@@ -27,4 +27,4 @@ display:
 power_defaults:
   battery_sense_pin: 0xff
   battery_sense_enable_pin: 0xff
-  voltage_scaling_factor: 0x3e8
+  voltage_scaling_factor: 0x00

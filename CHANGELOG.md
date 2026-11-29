@@ -17,6 +17,12 @@ required for now: a version without one is released with notes that say so.
 
 ### Changed
 
+- **ESP32 battery voltage is read through the chip's ADC calibration** when
+  `voltage_scaling_factor` is 1000 or more. The factor is then the divider ratio x1000
+  (2:1 = 2000), one value per board. A smaller factor is the old raw-count factor and is
+  read exactly as before, with one warning in the log. All ESP32 board presets with a sense
+  pin now ship 2000. A config written from these presets reads about 25x too high on firmware
+  older than this release.
 - Protocol headers vendored from opendisplay-protocol structs 2.7.
 - `0x004E` GDEY0579F52 is a glass entry, byte-identical with the website preset.
 - Docs list `esp32-wrover-e-n4r8` and `s3-n4r2` as shipping boards. Both have release images
