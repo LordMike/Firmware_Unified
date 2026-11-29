@@ -592,6 +592,10 @@ add_executable(od_deep_sleep_test deep_sleep_test.c)
 target_link_libraries(od_deep_sleep_test od_shared)
 add_test(NAME deep_sleep COMMAND od_deep_sleep_test)
 
+add_executable(od_sleep_hold_test sleep_hold_test.c)
+target_link_libraries(od_sleep_hold_test od_shared)
+add_test(NAME sleep_hold COMMAND od_sleep_hold_test)
+
 # epd_seq: the shared od_epd sequence executor over a recording io table -- the escapes no panel
 # on the bench exercises (CS_SELECT, READ/WRITE_SCRATCH) and the refuse-before-any-I/O rule.
 # od_epd.c is compiled in directly: it is the APP_EPD tier, which od_shared does not take.

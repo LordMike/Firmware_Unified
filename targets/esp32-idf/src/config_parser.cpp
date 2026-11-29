@@ -30,6 +30,7 @@
 #define DEVICE_FLAG_NM420_INIT (1 << 5)
 #endif
 void nm420_init();
+void sleepHoldBoot();
 void m5paper_init();
 
 extern struct od_config globalConfig;
@@ -357,6 +358,7 @@ void full_config_init() {
         if (globalConfig.loaded && (globalConfig.system_config.device_flags & DEVICE_FLAG_NM420_INIT)) {
             nm420_init();
         }
+        sleepHoldBoot();
         if (globalConfig.loaded && globalConfig.display_count > 0 &&
             globalConfig.displays[0].panel_ic_type == OD_PANEL_IC_M5PAPER_960X540) {
             m5paper_init();
