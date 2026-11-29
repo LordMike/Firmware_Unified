@@ -91,6 +91,12 @@ bool rtcConsumeWake(void) {
 
 bool rtcArmWake(uint32_t seconds) {
     if (seconds == 0 || !rtcWakeConfigured()) return false;
+    // The minute+hour alarm matches within 24 h, so a longer sleep would wake early. Keep the
+    // rail held instead: the ESP32 timer, armed by the caller, then does the whole sleep.
+    if (seconds > 24u * 3600u - 60u) {
+        od_log_info("RTC: %u s exceeds the 24 h alarm, using the ESP32 timer", (unsigned)seconds);
+        return false;
+    }
     uint8_t bus = 0;
     const uint8_t addr = rtcBegin(&bus);
     // Clock running (STOP = 0) or neither the countdown nor the alarm advances.

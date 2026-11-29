@@ -9,7 +9,7 @@
 #include "wake_button.h"
 #include <string.h>
 
-void enterDeepSleep(bool force = false, uint16_t overrideSleepSeconds = 0);
+void enterDeepSleep(bool force = false, uint32_t overrideSleepSeconds = 0);
 
 #include <esp_system.h>
 #include "driver/gpio.h"
@@ -34,6 +34,8 @@ extern volatile bool buttonEventPending;
 extern volatile uint8_t lastChangedButtonIndex;
 void updatemsdata();
 #include "od_cmd_reply.h"
+#include "od_deep_sleep.h"
+#include "config_parser.h"
 
 extern ButtonState buttonStates[MAX_BUTTONS];
 
@@ -692,41 +694,97 @@ void enterDFUMode() {
     od_smp_unlock();
 }
 
+static od_cmd_result_t deepSleepNack(const od_cmd_ctx_t *ctx, uint8_t err) {
+    uint8_t errorResponse[] = {RESP_NACK, RESP_DEEP_SLEEP, err, 0x00};
+    (void)od_cmd_reply_refusal(ctx, errorResponse, sizeof(errorResponse));
+    return OD_CMD_NACK;
+}
+
+// PERSIST: rewrite deep_sleep_time_seconds in the stored record, then in RAM. No config reload:
+// nothing else changed, and a reload would clear the session the ACK is sealed under.
+static bool persistDeepSleepCycle(uint16_t seconds) {
+    uint8_t *blob = getConfigScratch();
+    uint32_t len = OD_CONFIG_MAX_SIZE;
+    if (!loadConfig(blob, &len)) {
+        od_log_warn("Deep sleep cycle: stored config unreadable");
+        return false;
+    }
+    if (od_deep_sleep_patch_config(blob, len, seconds) == 0u) {
+        od_log_warn("Deep sleep cycle: no power_option in the stored config");
+        return false;
+    }
+    if (!saveConfig(blob, len)) {
+        od_log_warn("Deep sleep cycle: config save failed");
+        return false;
+    }
+    globalConfig.power_option.deep_sleep_time_seconds = seconds;
+    return true;
+}
+
 od_cmd_result_t handleDeepSleepCommand(const od_cmd_ctx_t *ctx, const uint8_t* payload, uint16_t payloadLen) {
     // Banner logged by the dispatcher (commandName() in communication.cpp).
-    // Optional 2-byte big-endian seconds payload overrides the configured
-    // deep-sleep duration for exactly one cycle. 0x0000 = explicit no-override.
-    uint16_t overrideSeconds = 0;
-    if (payloadLen >= 2) {
-        overrideSeconds = ((uint16_t)payload[0] << 8) | payload[1];
-        // Bytes beyond 2 ignored for forward compatibility.
-    } else if (payloadLen == 1) {
+    // Short forms: optional [seconds:2 BE] one-shot override, 60 s floor (clamped), no reply on
+    // success. Extended form: first sleep, then a cycle, optionally persisted; ACKed before the
+    // device sleeps. Wire contract: CMD_DEEP_SLEEP in opendisplay_protocol.h.
+    struct od_deep_sleep_req req;
+    const uint8_t parseErr = od_deep_sleep_parse(od_span_make(payload, payloadLen), &req);
+    if (payloadLen == 1) {
         od_log_warn("Malformed 0x%04X payload length 1 -- ignoring", CMD_DEEP_SLEEP);
-    }
-    // Enforce a 60 s floor on host overrides: a very short wake timer risks a rapid
-    // sleep/wake churn that never stays awake long enough to service a client. This
-    // applies to the OVERRIDE only; overrideSeconds == 0 means "no override" and defers
-    // to the configured deep_sleep_time_seconds, which is not subject to this floor.
-    constexpr uint16_t MIN_DEEP_SLEEP_OVERRIDE_SECONDS = 60;
-    if (overrideSeconds != 0 && overrideSeconds < MIN_DEEP_SLEEP_OVERRIDE_SECONDS) {
-        od_log_warn("Override %us below %us floor - clamping", overrideSeconds, MIN_DEEP_SLEEP_OVERRIDE_SECONDS);
-        overrideSeconds = MIN_DEEP_SLEEP_OVERRIDE_SECONDS;
     }
     if (globalConfig.power_option.power_mode != 1) {
         od_log_warn("Device not battery powered - 0x%04X rejected", CMD_DEEP_SLEEP);
-        uint8_t errorResponse[] = {RESP_NACK, RESP_DEEP_SLEEP, OD_ERR_DEEP_SLEEP_NOT_BATTERY, 0x00};
-        (void)od_cmd_reply_refusal(ctx, errorResponse, sizeof(errorResponse));
-        return OD_CMD_NACK;
+        return deepSleepNack(ctx, OD_ERR_DEEP_SLEEP_NOT_BATTERY);
     }
     if (globalConfig.power_option.deep_sleep_time_seconds == 0) {
         od_log_warn("Deep sleep disabled in config - 0x%04X rejected", CMD_DEEP_SLEEP);
-        uint8_t errorResponse[] = {RESP_NACK, RESP_DEEP_SLEEP, OD_ERR_DEEP_SLEEP_DISABLED, 0x00};
-        (void)od_cmd_reply_refusal(ctx, errorResponse, sizeof(errorResponse));
-        return OD_CMD_NACK;
+        return deepSleepNack(ctx, OD_ERR_DEEP_SLEEP_DISABLED);
     }
-    /* No reply on success, deliberately: the device enters deep sleep and the link drops. The
-     * reservation goes unused and the caller releases it. */
-    enterDeepSleep(true, overrideSeconds);
+    if (parseErr != OD_DEEP_SLEEP_PARSE_OK) {
+        od_log_warn("0x%04X extended form rejected: first %u s, cycle %u s, persist %u",
+                    CMD_DEEP_SLEEP, (unsigned)req.first_s, (unsigned)req.cycle_s, (unsigned)req.persist);
+        return deepSleepNack(ctx, parseErr);
+    }
+    if (!req.extended) {
+        /* No reply on success, deliberately: the device enters deep sleep and the link drops.
+         * The reservation goes unused and the caller releases it. */
+        enterDeepSleep(true, req.first_s);
+        return OD_CMD_OK;
+    }
+
+    uint8_t status = OD_DEEP_SLEEP_CYCLE_RTC;
+    if (req.persist) {
+        const uint16_t cycle = (uint16_t)req.cycle_s;   // parse bounds PERSIST to 65535
+        if (cycle == globalConfig.power_option.deep_sleep_time_seconds) {
+            status = OD_DEEP_SLEEP_CYCLE_UNCHANGED;
+        } else if (persistDeepSleepCycle(cycle)) {
+            status = OD_DEEP_SLEEP_CYCLE_PERSISTED;
+        } else {
+            return deepSleepNack(ctx, OD_ERR_DEEP_SLEEP_PERSIST_FAILED);
+        }
+        deepSleepClearRtcCycle();   // the stored value is the cycle now
+    } else if (req.cycle_s != 0u) {
+        deepSleepSetRtcCycle(req.cycle_s);
+    }
+    const uint32_t inForce = deepSleepRtcCycle() ? deepSleepRtcCycle()
+                                                 : globalConfig.power_option.deep_sleep_time_seconds;
+    od_log_info("Deep sleep cycle %u s (%s), first sleep %u s", (unsigned)inForce,
+                status == OD_DEEP_SLEEP_CYCLE_PERSISTED ? "persisted"
+                : status == OD_DEEP_SLEEP_CYCLE_UNCHANGED ? "already stored" : "RTC",
+                (unsigned)(req.first_s ? req.first_s : inForce));
+
+    /* The extended form promises an ACK before the link drops, so flush it with a bounded wait
+     * (as CMD_POWER_OFF does): after enterDeepSleep() there is no next loop pass. */
+    uint8_t ok[] = {RESP_ACK, RESP_DEEP_SLEEP, status,
+                    (uint8_t)(inForce & 0xFFu), (uint8_t)((inForce >> 8) & 0xFFu),
+                    (uint8_t)((inForce >> 16) & 0xFFu), (uint8_t)((inForce >> 24) & 0xFFu)};
+    (void)od_cmd_reply(ctx, ok, sizeof(ok));
+    {
+        const uint32_t deadline = od_hal_uptime_ms() + 300u;
+        while (od_txq_flush(od_hal_uptime_ms(), deadline) == OD_TXQ_BUSY) {
+            od_hal_delay_ms(5);
+        }
+    }
+    enterDeepSleep(true, req.first_s);   // 0 = sleep one cycle
     return OD_CMD_OK;
 }
 
