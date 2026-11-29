@@ -78,8 +78,7 @@ as a workflow artifact. It creates no release (a dry run).
 
 `legacy_names` exists so a sync can map a website board entry to its 3.x files one-to-one. It
 says nothing about whether the 2.x → 3.x step is an update. Usually it is not; see
-`docs/UPGRADING.md`. `s3-n4r2` and `esp32-wrover-e-n4r8` come from the esp32-resync branch;
-until that branch merges they are absent.
+`docs/UPGRADING.md`.
 
 ## 4. Files per target
 

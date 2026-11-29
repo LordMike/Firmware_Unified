@@ -512,7 +512,7 @@ the Arduino core's IDF version against `v5.5.4`'s Kconfig defaults, which nobody
 #### The gate that replaces hand-maintenance
 
 - [`targets/esp32-idf/sdkconfig.baselines/`](../targets/esp32-idf/sdkconfig.baselines) — the
-  **whole** effective sdkconfig of all 11 boards, checked in, header block stripped (it carries
+  **whole** effective sdkconfig of every board, checked in, header block stripped (it carries
   the IDF version and would otherwise conflict on every toolchain bump for a non-configuration
   reason).
 - [`targets/esp32-idf/tools/sdkconfig_baseline.sh`](../targets/esp32-idf/tools/sdkconfig_baseline.sh)

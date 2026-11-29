@@ -82,8 +82,7 @@ decision. On C3, C6 and classic ESP32 the partition table changes as well.
 This install also brings the rollback-enabled bootloader that BLE OTA needs. Rollback is
 VERIFIED 2026-11 on `s3-n16r8-extuart`, plaintext only.
 
-`esp32-s3-N4R2` and `esp32-wrover-e-N4R8` have 3.0 images only if `v3/esp32-resync` merged
-before the tag. Otherwise stay on 2.27.x.
+`esp32-s3-N4R2` and `esp32-wrover-e-N4R8` have images from 3.1.0 on; 3.0.0 has none for them.
 
 ### From 3.x
 

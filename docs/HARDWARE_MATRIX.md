@@ -32,6 +32,7 @@ no build file states them, so treat that pair as the one unverified column.
 | `s3-n16r8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 16 MB | yes | reference board; FastEPD |
 | `s3-n8r8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 8 MB | yes | FastEPD |
 | `s3-n32r8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 32 MB | yes | FastEPD |
+| `s3-n4r2` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 2 MB quad | 4 MB | yes | no FastEPD |
 | `s3-n16r8-extuart` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 16 MB | yes | console on CH343P UART (GPIO43/44) |
 | `s3-n16r8-extuart-debug` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 16 MB | **no** | `OD_LOG_LEVEL=OD_LOG_DEBUG`; the hardware-verified board |
 | `s3-n32r8-extuart` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 32 MB | yes | reTerminal Sticky; SPI panel from the config's drive packets, **no FastEPD** |
@@ -40,11 +41,12 @@ no build file states them, so treat that pair as the one unverified column.
 | `c3-n16` | ESP32-C3 | 1 × RISC-V | 160 MHz | 400 KB | none | 16 MB | yes | DIO flash to free GPIO12/13 |
 | `c6-n4` | ESP32-C6 | 1 × RISC-V (+LP core) | 160 MHz | 512 KB | none | 4 MB | yes | **shipped**; `min_spiffs_4MB.csv` — default 4 MB layout overflowed by 187 KB |
 | `esp32-n4` | ESP32 (classic) | 2 × Xtensa LX6 | 160 MHz | 520 KB | none | 4 MB | yes | **no WiFi/LAN transport**; smallest image in the fleet |
+| `esp32-wrover-e-n4r8` | ESP32 (classic) | 2 × Xtensa LX6 | 160 MHz | 520 KB | 8 MB | 4 MB | yes | Inkplate 5 V2 / 10, M5Paper; FastEPD; **no WiFi/LAN transport** |
 
 PSRAM is `CONFIG_SPIRAM_TYPE_AUTO` — detected at boot — so 8 MB is the R8 module designation
 rather than a compiled-in size. FastEPD needs PSRAM, so no C3/C6 board sets it. It is not
-S3-only: the classic-ESP32 `esp32-wrover-e-n4r8` board (Inkplate 5 V2 / 10, M5Paper; on the
-`v3/esp32-resync` branch until it merges) builds FastEPD's classic-ESP32 parallel path.
+S3-only: the classic-ESP32 `esp32-wrover-e-n4r8` board (Inkplate 5 V2 / 10, M5Paper) builds
+FastEPD's classic-ESP32 parallel path.
 
 ## `targets/nordic-zephyr/` — Zephyr
 

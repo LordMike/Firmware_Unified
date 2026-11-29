@@ -4,7 +4,7 @@ One repository for **all OpenDisplay firmware targets**, replacing four independ
 versioned repos that had drifted apart while implementing the same wire protocol.
 
 > **Status: all three targets build; two are hardware-verified** (updated 2026-08-17).
-> `targets/esp32-idf/` builds **11 boards** (9 shipping + 2 debug) and is verified on an
+> `targets/esp32-idf/` builds **13 boards** (11 shipping + 2 debug) and is verified on an
 > ESP32-S3. `targets/nordic-zephyr/` builds three boards and is verified on `xiao_nrf52840`
 > only — its other two boards build clean but have never been flashed.
 > `targets/efr32bg22-slc/` builds headless and **has never been flashed**.

@@ -157,7 +157,7 @@ absent is not.
 | Revision | `770e168d695e693688053560d9a8d296a0dbc967` ("changed to taskYIELD") |
 | Licence | **Apache-2.0** |
 | Vendored | 2026-07-25, at the ESP32 phase-B import |
-| Scope | **PSRAM-mandatory** parallel e-paper: the ESP32-S3 LCD peripheral on the S3 boards, and the classic-ESP32 path on `esp32-wrover-e-n4r8` (esp32-resync branch) |
+| Scope | **PSRAM-mandatory** parallel e-paper: the ESP32-S3 LCD peripheral on the S3 boards, and the classic-ESP32 path on `esp32-wrover-e-n4r8` |
 
 **Pruned on the way in — 13 MB → 380 KB.** Kept `src/`, `LICENSE`, `README.md`,
 `library.properties`. Dropped `examples/` (8.2 MB), `Fonts/` (1.6 MB), `Linux/`, `fontconvert/`,
