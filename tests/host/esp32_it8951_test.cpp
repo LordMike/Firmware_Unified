@@ -636,6 +636,43 @@ static void test_refresh_then(void)
     }
 }
 
+/* A whole frame after a rectangle, the controller cut in between (screen_timeout 0). */
+static void test_whole_after_rect_cold(void)
+{
+    for (unsigned c = 0; c < 2u; c++) {
+        const uint8_t clear = c == 0u ? OD_IT8951_WAVE_NONE : OD_IT8951_WAVE_INIT;
+        size_t n = 0u;
+
+        model(true, 8u);
+        pic_random(false);
+        {
+            const size_t m = pic_pack(true, g_data);
+
+            CHECK(od_it8951_stream_begin(true) && od_it8951_stream_write(g_data, (uint32_t)m));
+            od_it8951_refresh_then(OD_IT8951_WAVE_INIT, OD_IT8951_WAVE_GC16);
+            CHECK(od_it8951_wait_refresh(30) && glass_is_pic(true));
+        }
+        cold();
+        pic_random(false);
+        CHECK(draw(true, OD_IT8951_WAVE_GC16));
+        CHECK(glass_is_pic(true));
+        cold();
+        pic_rect(400u % MW, 1u, 8u, 2u, false);
+        pack_rect16(400u % MW, 1u, 8u, 2u, g_data, &n);
+        CHECK(od_it8951_rect_begin(400u % MW, 1u, 8u, 2u, true, false));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        od_it8951_refresh_then(clear, OD_IT8951_WAVE_GC16);
+        CHECK(od_it8951_wait_refresh(30));
+        CHECK(glass_is_pic(true));
+        cold();
+        pic_random(false);
+        CHECK(draw(true, OD_IT8951_WAVE_GC16));
+        CHECK(glass_is_pic(true));
+        CHECK(fake_it8951_oob == 0u);
+        power_cycle();
+    }
+}
+
 int main(void)
 {
     test_depth_per_stream();
@@ -651,6 +688,7 @@ int main(void)
     test_partial();
     test_rect();
     test_refresh_then();
+    test_whole_after_rect_cold();
     test_state_validity();
     printf("esp32_it8951: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;

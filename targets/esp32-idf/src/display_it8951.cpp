@@ -62,6 +62,7 @@
 
 
 #define SPI_PROBE_HZ 1000000
+#define DPY_SETTLE_MS 50u
 #define SPI_RUN_HZ   20000000
 #define VCOM_MV      1500u
 /* Used when no sensor reading is available. 22 C measured best of 14/22/30 on an ED103TC2. */
@@ -766,10 +767,15 @@ static void stream_append(const uint8_t *data, uint32_t len)
 /* The streamed rectangle, refreshed alone. The record under it follows the glass, so its
  * validity is unchanged. */
 /* Draws the loaded image in the rectangle with `waveform`, then with `then` unless it is
- * OD_IT8951_WAVE_NONE: the image buffer still holds the frame. */
+ * OD_IT8951_WAVE_NONE: the image buffer still holds the frame.
+ *
+ * The first DPY_AREA waits for HRDY and DPY_SETTLE_MS more: issued straight after the load and
+ * the TEMP command, it can draw noise or nothing on the E1003's controller. */
 static void draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t waveform,
                       uint8_t then)
 {
+    wait_hrdy();
+    vTaskDelay(pdMS_TO_TICKS(DPY_SETTLE_MS));
     display_rect(x, y, w, h, waveform);
     wait_hrdy();
     wait_lut();

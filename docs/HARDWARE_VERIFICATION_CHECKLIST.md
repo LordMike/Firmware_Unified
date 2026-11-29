@@ -1561,6 +1561,12 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
       - `full` whole frame, twice: the glass flashed, then the frame drew; 14.7 s each;
       - `gc16` whole frame without the flash, 13.8 s;
       - `full` rectangle (400,300) 600x400: log `clear 0, waveform 2`, 8.0 s, rest untouched.
+- [x] **Refresh started too soon after the load draws noise or nothing** (2026-11-29, same
+      unit). `full`, `gc16`, `full` rectangle, `gc16` failed on 4 of 4 runs without the wait: one
+      frame came out as the old glass under streaky noise. Every log line was normal: the image
+      buffer read back as sent, GC16 ran its usual 575 ms, no timeout. Waiting for HRDY plus 50 ms
+      before the first DPY_AREA (`DPY_SETTLE_MS`): 3 runs, every frame clean by eye (one of them
+      only the last frame watched). Intermittent by nature: watch for it on other IT8951 boards.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
