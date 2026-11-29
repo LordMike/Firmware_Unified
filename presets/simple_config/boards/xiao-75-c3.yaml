@@ -1,0 +1,30 @@
+index: 12
+name: "Seeed XIAO ePaper Breakout 7.5 C3"
+target: "esp32"
+connector_pins: [24]
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-c3-N4_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 3
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 4
+  board_revision: 0x01
+display:
+  reset_pin: 0x02
+  busy_pin: 0x04
+  dc_pin: 0x05
+  cs_pin: 0x03
+  data_pin: 0x0a
+  clk_pin: 0x08
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x3e8

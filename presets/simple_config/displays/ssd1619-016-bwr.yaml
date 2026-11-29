@@ -1,0 +1,13 @@
+index: 26
+name: "SSD1619 1.6\" 200×200 B/W/R"
+connector_pins: [24]
+panel_ic_type_2x: 1018
+drive: "0xE013"
+display:
+  pixel_width: 200
+  pixel_height: 200
+  active_width_mm: 27
+  active_height_mm: 27
+  partial_update_support: 0
+  color_scheme: 1
+  full_update_mC: 0

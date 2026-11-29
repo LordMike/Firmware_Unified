@@ -48,11 +48,17 @@ RELEASE_LEVEL = {"manifest.json", "SHA256SUMS", "LICENSE", "NOTICE.md"}
 # manifest.json presets[] with their sha256. A host writes drive data only from a file it has
 # checked against the manifest. ident_targets: the CMD_READ_IDENT fw_target values each file
 # serves (opendisplay_protocol.h OD_IDENT_TARGET_*).
+# simple_config_presets.json: the board, display and power presets of the setup tool
+# (presets/simple_config/README.md); it serves every target, so it names none.
 PRESET_FILES = {
     "drive_presets.json": {"type": "drive-presets", "ident_targets": [0x01, 0x02, 0x03, 0x05]},
     "drive_presets_nrf52811.json": {"type": "drive-presets", "ident_targets": [0x04]},
+    "simple_config_presets.json": {"type": "simple-config-presets", "ident_targets": []},
 }
+PRESET_SCHEMA = {"drive-presets": "opendisplay.drive_presets",
+                 "simple-config-presets": "opendisplay.simple_config_presets"}
 PRESETS_DIR = REPO_ROOT / "panels" / "generated"
+SIMPLE_CONFIG_DIR = REPO_ROOT / "presets" / "generated"
 
 # Website/2.x board stem for each 3.x board, so a sync can map one-to-one.
 LEGACY_NAMES = {
@@ -426,10 +432,10 @@ def _validate(d: Path, manifest: dict) -> None:
         _fail(f"files not described by manifest.json: {stray}")
 
 
-def _preset_entries(d: Path, src: Path) -> list[dict]:
+def _preset_entries(d: Path, src: Path, simple_src: Path) -> list[dict]:
     out = []
     for name, meta in PRESET_FILES.items():
-        s = src / name
+        s = (simple_src if meta["type"] == "simple-config-presets" else src) / name
         if not s.is_file():
             _fail(f"missing {s}: a release attaches the drive presets it was built with")
         data = s.read_bytes()
@@ -437,8 +443,9 @@ def _preset_entries(d: Path, src: Path) -> list[dict]:
             doc = json.loads(data)
         except ValueError as e:
             _fail(f"{s}: not JSON ({e})")
-        if doc.get("schema") != "opendisplay.drive_presets":
-            _fail(f"{s}: schema is {doc.get('schema')!r}, expected 'opendisplay.drive_presets'")
+        want = PRESET_SCHEMA[meta["type"]]
+        if doc.get("schema") != want:
+            _fail(f"{s}: schema is {doc.get('schema')!r}, expected {want!r}")
         dst = d / name
         if dst.exists() and dst.read_bytes() != data:
             _fail(f"{dst} differs from {s}")
@@ -450,7 +457,8 @@ def _preset_entries(d: Path, src: Path) -> list[dict]:
     return out
 
 
-def cmd_merge(d: Path, version: str, tag: str, commit: str, presets_src: Path) -> None:
+def cmd_merge(d: Path, version: str, tag: str, commit: str, presets_src: Path,
+              simple_src: Path = SIMPLE_CONFIG_DIR) -> None:
     v = version[1:] if version.startswith("v") else version
     frags = sorted(d.glob("fragment-*.json"))
     if not frags:
@@ -459,7 +467,7 @@ def cmd_merge(d: Path, version: str, tag: str, commit: str, presets_src: Path) -
         "schema": SCHEMA, "repository": REPOSITORY, "version": v, "tag": tag,
         "commit": commit,
         "built_at": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "signing": {}, "boards": [], "artefacts": [], "presets": _preset_entries(d, presets_src),
+        "signing": {}, "boards": [], "artefacts": [], "presets": _preset_entries(d, presets_src, simple_src),
     }
     for f in frags:
         frag = json.loads(f.read_text(encoding="utf-8"))
@@ -501,6 +509,8 @@ def main(argv=None) -> int:
     m.add_argument("--commit", required=True)
     m.add_argument("--presets", default=str(PRESETS_DIR),
                    help="directory holding the drive presets (default: panels/generated)")
+    m.add_argument("--simple-config-presets", default=str(SIMPLE_CONFIG_DIR),
+                   help="directory holding simple_config_presets.json (default: presets/generated)")
     c = sub.add_parser("check")
     for p in (f, m, c):
         p.add_argument("dir", nargs="?", default=str(REPO_ROOT / "release"))
@@ -510,7 +520,8 @@ def main(argv=None) -> int:
         if args.cmd == "fragment":
             cmd_fragment(args.target, d)
         elif args.cmd == "merge":
-            cmd_merge(d, args.version, args.tag, args.commit, Path(args.presets))
+            cmd_merge(d, args.version, args.tag, args.commit, Path(args.presets),
+                      Path(args.simple_config_presets))
         else:
             cmd_check(d)
     except ContractError as e:

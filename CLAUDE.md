@@ -217,6 +217,10 @@ before proposing anything under `shared/`; extend the pattern as targets are imp
 inflate engines / interfaces targets implement.
 `targets/{esp32-idf,nordic-zephyr,efr32bg22-slc}` — chip drivers + build system + HAL impl.
 `third_party/` vendored cross-target libs (bb_epaper); `tools/`; `docs/`.
+`panels/` — panel drive data (`panels/README.md`).
+`presets/simple_config/` — the simple-config presets (board, display, power) hosts read from
+`presets/generated/simple_config_presets.json`. **New devices and presets are added there, in
+this repository, not in the website**; `presets/simple_config/README.md` has the steps.
 
 ## Toolchains
 

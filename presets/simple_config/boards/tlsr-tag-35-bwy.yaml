@@ -1,0 +1,28 @@
+index: 35
+name: "Telink TLSR825x tag, 3.5\" BWY (provisional)"
+target: "telink"
+connector_pins: [2002]
+install:
+  type: "telink_tlsr"
+system_config:
+  ic_type: 0
+  communication_modes: 0x01
+  device_flags: 0x01
+  pwr_pin: 0x0f
+manufacturer_data:
+  manufacturer_id: 0
+  board_type: 0
+  board_revision: 0x00
+display:
+  reset_pin: 0x1c
+  busy_pin: 0x01
+  dc_pin: 0x1f
+  cs_pin: 0x0c
+  data_pin: 0x0e
+  clk_pin: 0x0d
+  transmission_modes: 19
+power_defaults:
+  battery_sense_pin: 0x0b
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 24

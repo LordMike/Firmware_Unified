@@ -1,0 +1,177 @@
+usb:
+  index: 1
+  name: "USB Power"
+  power_option:
+    power_mode: 2
+    battery_capacity_mah: 0x00
+    sleep_timeout_ms: 0x7d0
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_pin: 0xff
+    battery_sense_enable_pin: 0xff
+    battery_sense_flags: 0x00
+    capacity_estimator: 0
+    voltage_scaling_factor: 0x00
+    deep_sleep_time_seconds: 0
+battery-2000:
+  index: 2
+  name: "LiPo 2000mAh"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 0x7d0
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 0
+battery-3000:
+  index: 3
+  name: "LiPo 3000mAh"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 0xbb8
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 0
+battery-4000:
+  index: 4
+  name: "LiPo 4000mAh"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 0xfa0
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 0
+battery-5000:
+  index: 11
+  name: "LiPo 5000mAh"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 0x1388
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 0
+battery-prim-1p:
+  index: 5
+  name: "1 CR2450"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 600
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 4
+    deep_sleep_time_seconds: 0
+battery-prim-2p:
+  index: 6
+  name: "2 CR2450"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 1200
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 4
+    deep_sleep_time_seconds: 0
+battery-prim-4p:
+  index: 7
+  name: "4 CR2450"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 2400
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 4
+    deep_sleep_time_seconds: 0
+solar:
+  index: 8
+  name: "Solar Power"
+  power_option:
+    power_mode: 3
+    battery_capacity_mah: 0x7d0
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 3
+    deep_sleep_time_seconds: 0
+battery-650:
+  index: 9
+  name: "LiPo 650mAh"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 650
+    sleep_timeout_ms: 40000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 0
+inkplate:
+  index: 10
+  name: "Inkplate"
+  power_option:
+    power_mode: 0
+    battery_capacity_mah: 0x00
+    sleep_timeout_ms: 0xea60
+    tx_power: 0x00
+    sleep_flags: 0x00
+    battery_sense_pin: 0xff
+    battery_sense_enable_pin: 0xff
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    voltage_scaling_factor: 0x00
+    deep_sleep_current_ua: 0x00
+    deep_sleep_time_seconds: 0x00
+    charge_enable_pin: 0xff
+    charge_state_pin: 0xff
+    charger_flags: 0x00
+    min_wake_time_seconds: 0x00
+    screen_timeout_seconds: 0x00
+m5paper-1150:
+  index: 12
+  name: "M5Paper LiPo 1150mAh (RTC power-off)"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 1150
+    sleep_timeout_ms: 20000
+    tx_power: 0x08
+    sleep_flags: 0x00
+    battery_sense_flags: 0x00
+    capacity_estimator: 1
+    deep_sleep_time_seconds: 900
+solum-r23-01-primary:
+  index: 13
+  name: "SOLUM Newton Lite R23-01 battery (lithium primary)"
+  power_option:
+    power_mode: 1
+    battery_capacity_mah: 0
+    sleep_timeout_ms: 0
+    tx_power: 0x00
+    sleep_flags: 0x00
+    battery_sense_pin: 0xff
+    battery_sense_enable_pin: 0xff
+    battery_sense_flags: 0x00
+    capacity_estimator: 4
+    voltage_scaling_factor: 0x00
+    deep_sleep_current_ua: 0
+    deep_sleep_time_seconds: 0
+    charge_enable_pin: 0xff
+    charge_state_pin: 0xff
+    charger_flags: 0x00
+    min_wake_time_seconds: 0
+    screen_timeout_seconds: 0

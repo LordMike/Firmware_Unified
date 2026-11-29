@@ -89,13 +89,19 @@ assert "ble-ota-from-2x" in b["bg22"]["flows"]
 a = {x["file"]: x for x in m["artefacts"]}
 assert a["opendisplay-c3-n4-app.bin"]["offset"] == 65536
 p = {x["file"]: x for x in m["presets"]}
-assert set(p) == {"drive_presets.json", "drive_presets_nrf52811.json"}, set(p)
+assert set(p) == {"drive_presets.json", "drive_presets_nrf52811.json",
+                  "simple_config_presets.json"}, set(p)
 assert p["drive_presets.json"]["ident_targets"] == [1, 2, 3, 5]
 assert p["drive_presets_nrf52811.json"]["ident_targets"] == [4]
-assert all(x["schema"] == "opendisplay.drive_presets" for x in p.values())
+assert p["drive_presets.json"]["schema"] == "opendisplay.drive_presets"
+assert p["drive_presets_nrf52811.json"]["schema"] == "opendisplay.drive_presets"
+assert p["simple_config_presets.json"]["type"] == "simple-config-presets"
+assert p["simple_config_presets.json"]["schema"] == "opendisplay.simple_config_presets"
 PY
 cmp -s "${OUT}/drive_presets.json" "${HERE}/../../panels/generated/drive_presets.json" \
   || fail "drive_presets.json in the release is not the committed one"
+cmp -s "${OUT}/simple_config_presets.json" "${HERE}/../../presets/generated/simple_config_presets.json" \
+  || fail "simple_config_presets.json in the release is not the committed one"
 
 # --- refusals ------------------------------------------------------------------------------
 # A BG22 dev build: RTT linked (symbol in the ELF), or the "bg22-dev" build id in the image.
@@ -145,6 +151,8 @@ if "$PY" "$COLLECT" check "${OUT}" >/dev/null 2>&1; then fail "tampered drive pr
 cp "${WORK}/presets.keep" "${OUT}/drive_presets.json"
 rm "${OUT}/drive_presets_nrf52811.json"
 if "$PY" "$COLLECT" check "${OUT}" >/dev/null 2>&1; then fail "release without nRF52811 presets accepted"; fi
+rm "${OUT}/simple_config_presets.json"
+if "$PY" "$COLLECT" check "${OUT}" >/dev/null 2>&1; then fail "release without simple-config presets accepted"; fi
 
 # merge refuses a release whose presets directory lacks a file
 for t in esp32 nordic bg22; do mkdir -p "${WORK}/p-$t"; "mk_$t" "${WORK}/p-$t"; done

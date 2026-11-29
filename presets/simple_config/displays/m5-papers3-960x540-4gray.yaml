@@ -1,0 +1,14 @@
+index: 45
+name: "4.7\" M5Stack PaperS3 4bpp gray (960×540)"
+connector_pins: [1047]
+panel_ic_type_2x: 3004
+drive: "0x0BBC"
+display:
+  pixel_width: 0x3c0
+  pixel_height: 0x21c
+  active_width_mm: 0x00
+  active_height_mm: 0x00
+  partial_update_support: 0
+  color_scheme: 6
+  full_update_mC: 0x00
+  transmission_modes: 0x1b

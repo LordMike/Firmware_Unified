@@ -43,6 +43,10 @@ panels/
   legacy/                   lab scripts imported verbatim (see Provenance)
 ```
 
+The simple-config display presets (`../presets/simple_config/`) reference these entries by
+key; they never copy drive bytes. After regenerating anything here, run
+`presets/tools/gen_simple_config.py` too.
+
 ## Provenance
 
 `panels.yaml`, `palettes/*.json` and `legacy/*` were imported from

@@ -1,0 +1,31 @@
+# On-glass sightings of drive data that panels/generated/drive_presets.json does not publish:
+# provisional panels.yaml ids (class telink), panels/profiles/ files (the class they ran on) and
+# native controllers. Same record as panels/glass_reports.yaml; a report applies only while the
+# display's drive.<target_class>.framed_hex in the output still hashes to framed_sha256.
+#
+#   panel          drive key ("0xF002"; a profile's 0x20 panel_ic_type)
+#   target_class   default | bg22 | nrf52811 | telink
+#   framed_sha256  sha256 of bytes.fromhex(drive.<target_class>.framed_hex)
+#   modes          mode names seen drawing correctly
+#   board, firmware, date, reporter, source, note (optional)
+reports:
+  - panel: "0xF002"
+    target_class: telink
+    framed_sha256: 2d878a2bbf735fa1c5d69a90c227a2e5235188753f298d65ab4528f38388720a
+    modes: [full]
+    board: Telink TLSR825x tag OD060F40 (3.5in HS BWY)
+    firmware: tlsr-dev 3.0
+    date: 2026-11-14
+    reporter: jonasniesner
+    source: docs/HARDWARE_VERIFICATION_CHECKLIST.md § telink-tlsr on OD060F40
+    note: PSR 8F 0F, CDI 97; geometry, orientation, black, white and yellow right.
+  - panel: "0x8001"
+    target_class: bg22
+    framed_sha256: c717d0036dc53c059ea25217620144d5d6fe1ed9fb902d1fa3ed7c1761be2c19
+    modes: [full]
+    board: SOLUM Newton Lite 2.9in R23-01 (EFR32BG22)
+    firmware: 3.2.0
+    date: 2026-11-28
+    reporter: Kahtaf
+    source: https://github.com/OpenDisplay/Firmware_Unified/pull/125
+    note: Black, white and yellow in the right places at 384x168 landscape; one tag.

@@ -166,8 +166,10 @@ a 2.x unit unless it can write the migrated config afterwards (py-opendisplay
 | `LICENSE`, `NOTICE.md` | GPL-3.0 and the third-party notices for what the images contain (`tools/release/NOTICE.md`; the repository's full vendoring record is `third_party/NOTICE.md`) |
 | `drive_presets.json` | The panel drive database this release was built and tested with, byte for byte `panels/generated/drive_presets.json` at the tagged commit (schema: `panels/README.md`). Serves the Firmware_Unified targets |
 | `drive_presets_nrf52811.json` | The same for nRF52811 devices (Firmware_NRF), `panels/generated/drive_presets_nrf52811.json` |
+| `simple_config_presets.json` | The simple-config board, display and power presets, byte for byte `presets/generated/simple_config_presets.json` (schema: `presets/simple_config/README.md`). Serves every target, nRF52811 included |
 
-`collect.py merge` copies both presets files in from `panels/generated/` and lists them in
+`collect.py merge` copies the two drive presets files in from `panels/generated/` and
+`simple_config_presets.json` from `presets/generated/`, and lists them in
 `manifest.json` `presets[]`; a release without them is refused. A host that writes drive data
 to a device takes it from one of these files after checking its `sha256` against the manifest,
 and keeps its bundled copy only as the offline fallback.
@@ -245,6 +247,16 @@ and keeps its bundled copy only as the offline fallback.
       "schema_minor": 3,
       "size": 42356,
       "sha256": "<64-hex>"
+    },
+    {
+      "file": "simple_config_presets.json",
+      "type": "simple-config-presets",
+      "ident_targets": [],
+      "schema": "opendisplay.simple_config_presets",
+      "schema_version": 1,
+      "schema_minor": 0,
+      "size": 380567,
+      "sha256": "<64-hex>"
     }
   ]
 }
@@ -276,7 +288,7 @@ Field rules:
 - `presets[]` (added 2026-11-25; absent from earlier 3.0.x releases) lists the drive presets
   files. `ident_targets` are the CMD_READ_IDENT `fw_target` values a file serves; pick the file
   by the device's `fw_target`, then the entry by its panel key. `schema*` are copied from the
-  file. The files are not `artefacts[]` because they belong to no board.
+  file. `simple-config-presets` serves every target, so its `ident_targets` is empty. The files are not `artefacts[]` because they belong to no board.
 
 Per-board flows in 3.0:
 

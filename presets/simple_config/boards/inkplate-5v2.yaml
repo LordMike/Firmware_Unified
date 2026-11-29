@@ -1,0 +1,37 @@
+index: 26
+name: "Inkplate 5 V2"
+target: "esp32"
+connector_pins: [1052]
+defaults:
+  display: "inkplate-5v2-1280x720"
+  power: "inkplate"
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-wrover-e-N4R8_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 9
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff
+  pwr_pin_2: 0xff
+  pwr_pin_3: 0xff
+manufacturer_data:
+  manufacturer_id: 5
+  board_type: 0
+  board_revision: 0x00
+display:
+  reset_pin: 0xff
+  busy_pin: 0xff
+  dc_pin: 0xff
+  cs_pin: 0xff
+  data_pin: 0xff
+  clk_pin: 0xff
+  cs_pin_2: 0xff
+  transmission_modes: 0x03
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 0

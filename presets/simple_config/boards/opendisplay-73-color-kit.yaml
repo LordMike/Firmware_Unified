@@ -1,0 +1,59 @@
+index: 22
+name: "OpenDisplay 7.3\" Color Kit"
+target: "nrf52840"
+connector_pins: [24, 50]
+defaults:
+  display: "ep73-spectra-800x480"
+  power: "battery-2000"
+install:
+  type: "nrf52840"
+  downloadFile: "https://opendisplay.org/firmware/toolbox/firmware/NRF52840.uf2"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 1
+  communication_modes: 0x01
+  device_flags: 0x03
+  pwr_pin: 0x2b
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 11
+  board_revision: 0x01
+display:
+  reset_pin: 0x0f
+  busy_pin: 0x1d
+  dc_pin: 0x1f
+  cs_pin: 0x2c
+  data_pin: 0x2f
+  clk_pin: 0x2d
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0x02
+  battery_sense_enable_pin: 0x05
+  voltage_scaling_factor: 706
+  deep_sleep_current_ua: 160
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 0x1a
+    led_2_g: 0x1e
+    led_3_b: 0x06
+    led_4: 0xff
+    led_flags: 0x07
+binary_inputs:
+  - instance_number: 0x00
+    input_type: 1
+    display_as: 1
+    input_pin_1: 0x03
+    input_pin_2: 0x1c
+    input_pin_3: 0x04
+    input_pin_4: 0xff
+    input_pin_5: 0xff
+    input_pin_6: 0xff
+    input_pin_7: 0xff
+    input_pin_8: 0xff
+    pins_used: 0x07
+    invert: 0x07
+    pullups: 0x00
+    pulldowns: 0x00
+    button_data_byte_index: 0

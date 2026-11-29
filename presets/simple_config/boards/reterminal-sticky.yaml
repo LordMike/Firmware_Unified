@@ -1,0 +1,115 @@
+index: 20
+name: "Seeed reTerminal Sticky (ESP32-S3)"
+target: "esp32"
+connector_pins: [24]
+defaults:
+  display: "ep397-800x480"
+  power: "battery-650"
+install:
+  type: "esp32"
+  manifest: "https://opendisplay.org/firmware/toolbox/bin/esp32-s3-N32R8_full.json"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware"
+system_config:
+  ic_type: 2
+  communication_modes: 0x01
+  device_flags: 0x11
+  pwr_pin: 47
+  pwr_pin_2: 45
+  pwr_pin_3: 46
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 9
+  board_revision: 1
+display:
+  reset_pin: 17
+  busy_pin: 18
+  dc_pin: 16
+  cs_pin: 15
+  data_pin: 14
+  clk_pin: 13
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  battery_sense_flags: 0x00
+  voltage_scaling_factor: 0x00
+  deep_sleep_current_ua: 0
+  charge_enable_pin: 39
+  charge_state_pin: 40
+  charger_flags: 0x03
+binary_inputs:
+  - instance_number: 0x00
+    input_type: 1
+    display_as: 1
+    input_pin_1: 4
+    input_pin_2: 5
+    input_pin_3: 6
+    input_pin_4: 0xff
+    input_pin_5: 0xff
+    input_pin_6: 0xff
+    input_pin_7: 0xff
+    input_pin_8: 0xff
+    pins_used: 0x07
+    invert: 0x07
+    pullups: 0x00
+    pulldowns: 0x00
+    button_data_byte_index: 5
+    power_off_flags: 0x01
+    power_off_hold_sec: 3
+data_bus:
+  - instance_number: 0x00
+    bus_type: 1
+    pin_1: 0
+    pin_2: 1
+    pin_3: 0
+    pin_4: 0
+    pin_5: 0
+    pin_6: 0
+    pin_7: 0
+    bus_speed_hz: 0x61a80
+    bus_flags: 0x00
+    pullups: 0x03
+    pulldowns: 0x00
+  - instance_number: 0x01
+    bus_type: 1
+    pin_1: 2
+    pin_2: 3
+    pin_3: 0
+    pin_4: 0
+    pin_5: 0
+    pin_6: 0
+    pin_7: 0
+    bus_speed_hz: 0x61a80
+    bus_flags: 0x00
+    pullups: 0x00
+    pulldowns: 0x00
+sensor_data:
+  - instance_number: 0x00
+    sensor_type: 4
+    bus_id: 0x00
+    i2c_addr_7bit: 0x44
+    msd_data_start_byte: 7
+  - instance_number: 0x01
+    sensor_type: 5
+    bus_id: 0x00
+    i2c_addr_7bit: 0x55
+    msd_data_start_byte: 10
+touch_controller:
+  - instance_number: 0x00
+    touch_ic_type: 1
+    bus_id: 1
+    i2c_addr_7bit: 0x5d
+    int_pin: 21
+    rst_pin: 41
+    display_instance: 0x00
+    flags: 0x07
+    poll_interval_ms: 0x00
+    touch_data_start_byte: 0
+    enable_pin: 42
+buzzer:
+  - instance_number: 0x00
+    drive_pin: 48
+    enable_pin: 0xff
+    flags: 0x01
+    duty_percent: 0x32
