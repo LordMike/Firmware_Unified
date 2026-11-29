@@ -148,12 +148,18 @@ def custom_window(tmin: int, tmax: int, window: tuple[int, int] = CUSTOM_WINDOW_
     return lo, hi
 
 
+NO_HELD_K = 0xFF
+
+
 def mode_tail(flags: int, cost: int, scrub_before: int = NO_SCRUB, hold_mask: int | None = None,
-              rect_align: int | None = None) -> bytes:
-    """[1][flags][budget_cost][scrub_before][hold_mask][rect_align]; trailing fields optional."""
+              held_k_code: int | None = None, rect_align: int | None = None) -> bytes:
+    """[1][flags][budget_cost][scrub_before][hold_mask][held_k_code][rect_align]; trailing
+    fields optional, a skipped one written as its "none"."""
     out = bytes([1, flags, cost, scrub_before])
-    if hold_mask is not None or rect_align is not None:
+    if hold_mask is not None or held_k_code is not None or rect_align is not None:
         out += bytes([hold_mask or 0])
+    if held_k_code is not None or rect_align is not None:
+        out += bytes([NO_HELD_K if held_k_code is None else held_k_code])
     if rect_align is not None:
         out += bytes([rect_align])
     return out

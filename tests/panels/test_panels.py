@@ -614,11 +614,11 @@ class NativeControllers(unittest.TestCase):
                     if b[19] == 0xFE:                                # load-state: no rectangle
                         self.assertEqual(tail, b"")
                     else:
-                        # [1][AREA 2 | FAST 4][cost 0][scrub none][hold 0][rect_align]: GC16 and
+                        # [1][AREA 2 | FAST 4][cost 0][scrub none][hold 0][held_k none][rect_align]: GC16 and
                         # INIT draw from nothing, every other waveform against the record.
                         flags = 0x02 if b[19] in (0, 2) else 0x04
                         align = 2 if b[14] == 6 else 0
-                        self.assertEqual(tail, bytes([1, flags, 0, 0xFF, 0, align]))
+                        self.assertEqual(tail, bytes([1, flags, 0, 0xFF, 0, 0xFF, align]))
                     self.assertEqual(b[15], 1)                       # one pass
                     self.assertIn(b[14], (0xFF, 0, 6))               # inherit, MONO, GRAY16
                     self.assertTrue(b[19] <= 7 or b[19] == 0xFE, b[19])

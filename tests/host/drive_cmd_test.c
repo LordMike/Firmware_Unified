@@ -314,8 +314,8 @@ static void store_cfg(bool with_drive)
 
 #define NACK(err, mode) ((const uint8_t[]){ RESP_NACK, RESP_DRIVE_WRITE_START, (err), (mode) }), 4u
 
-/* A v1 0xAE tail at `at`: [1][flags][budget 0][scrub none][hold none][rect_align]. Returns its
- * length, 0 for flags 0xFF (no tail). */
+/* A v1 0xAE tail at `at`: [1][flags][budget 0][scrub none][hold none][held_k none][rect_align].
+ * Returns its length, 0 for flags 0xFF (no tail). */
 static uint16_t put_tail(uint8_t *at, uint8_t flags, uint8_t align)
 {
     if (flags == 0xFFu) {
@@ -326,8 +326,9 @@ static uint16_t put_tail(uint8_t *at, uint8_t flags, uint8_t align)
     at[2] = 0u;
     at[3] = 0xFFu;
     at[4] = 0u;
-    at[5] = align;
-    return 6u;
+    at[5] = 0xFFu;
+    at[6] = align;
+    return 7u;
 }
 
 #define AREA OD_DRIVE_MODE_FLAG_AREA

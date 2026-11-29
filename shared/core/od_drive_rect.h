@@ -36,10 +36,10 @@
 #define OD_DRIVE_RECT_LEN 8u
 
 /* 0xAE tail, ext_version 1: [ext_version][mode_flags][budget_cost][scrub_before][hold_mask]
- * [rect_align]. Fields past the core may be left off. */
+ * [held_k_code][rect_align]. Fields past the core may be left off. */
 #define OD_DRIVE_MODE_EXT_VERSION    1u
 #define OD_DRIVE_MODE_EXT_OFF_FLAGS  1u
-#define OD_DRIVE_MODE_EXT_OFF_ALIGN  5u
+#define OD_DRIVE_MODE_EXT_OFF_ALIGN  6u
 #ifndef OD_DRIVE_MODE_FLAG_AREA
 #define OD_DRIVE_MODE_FLAG_AREA 0x02u
 #endif

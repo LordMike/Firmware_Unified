@@ -1947,10 +1947,10 @@ writes it back from host data, so the host must be able to send the frame the gl
     panel; it needs about 150 B of RAM there, with BLE throughput as the limit.
 - **Drive-mode rectangles** (plans/PLAN_MODE_PARTIALS_2026-11-29.md): `0x0085` flag bit4 RECT
   (`[x][y][w][h]` u16 LE after `old_etag`, claim required, never substituted) and the `0xAE` tail's
-  `mode_flags` bit1 AREA / bit2 FAST plus byte [5] `rect_align` are firmware-local
-  (`shared/core/od_drive_rect.h`, `#ifndef` fallbacks). Still to do:
-  - `../OpenDisplay_org/opendisplay-protocol`: canonise RECT, the tail (ext_version 1 with the new
-    flags and `rect_align`) and the `0xFE` load-state marker; then sync the headers, drop the
+  `mode_flags` bit1 AREA / bit2 FAST plus byte [6] `rect_align` (after the 2.66in `held_k_code`
+  at [5]) are firmware-local (`shared/core/od_drive_rect.h`, `#ifndef` fallbacks). Still to do:
+  - `../OpenDisplay_org/opendisplay-protocol` (PR #22, protocol 2.6 / structs 2.9): canonise RECT,
+    the tail and the `0xFE` load-state marker; then sync the headers, drop the
     fallbacks (BG22's handler takes RECT too, by the same `OD_DRIVE_FLAG_RESERVED_NO_RECT` mask),
     and the native `lut_slot[1]` clear waveform;
   - py: `show(region=...)` on top of `drive_write(rect=...)` (diff, pad to `rect_align`, crop,
