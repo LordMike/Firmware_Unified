@@ -7,7 +7,11 @@
  * - that the refresh sends the waveform it is given;
  * - that a geometry change never writes past an allocation (the fake heap keeps guard bytes);
  * - that a refresh timeout is reported and powers the controller down;
- * - that a failed init switches the board supply (EN) and controller supply (ITE_EN) off. */
+ * - that a failed init switches the board supply (EN) and controller supply (ITE_EN) off;
+ * - on the IT8951 model (fake_it8951_*): that the first full refresh finds the record of the
+ *   glass, that the load-state stream and the old plane of a partial write it so a waveform
+ *   that draws against it does not ghost after a power cut, and that the driver reports the
+ *   record lost whenever the controller loses its supply. */
 #include "display_it8951.h"
 #include "fake_esp32.h"
 
@@ -223,6 +227,302 @@ static void test_failed_init_powers_down(void)
     od_it8951_mark_hw_deinitialized();
 }
 
+/* ------------------------------------------------------------------ IT8951 model cases -- */
+
+enum { MW = 64, MH = 8 };
+static const uint32_t IMG_BUF = 0x2000u;
+static uint8_t g_pic[MH][MW];       /* wire picture, gray 0..15 (mono: 0 or 15) */
+static uint32_t g_seed = 7u;
+
+static uint8_t rnd(void)
+{
+    g_seed = g_seed * 1103515245u + 12345u;
+    return (uint8_t)(g_seed >> 16);
+}
+
+static void pic_random(bool mono)
+{
+    for (unsigned y = 0; y < MH; y++) {
+        for (unsigned x = 0; x < MW; x++) {
+            g_pic[y][x] = mono ? ((rnd() & 1u) ? 15u : 0u) : (uint8_t)(rnd() & 15u);
+        }
+    }
+}
+
+/* The wire frame: 16-gray high nibble first, 1-bit MSB first, 1 white. */
+static size_t pic_pack(bool gray16, uint8_t *out)
+{
+    size_t n = 0u;
+
+    for (unsigned y = 0; y < MH; y++) {
+        for (unsigned x = 0; x < MW; x += gray16 ? 2u : 8u) {
+            uint8_t b = 0u;
+
+            if (gray16) {
+                b = (uint8_t)((g_pic[y][x] << 4) | g_pic[y][x + 1u]);
+            } else {
+                for (unsigned k = 0; k < 8u; k++) {
+                    b = (uint8_t)(b | ((g_pic[y][x + k] ? 1u : 0u) << (7u - k)));
+                }
+            }
+            out[n++] = b;
+        }
+    }
+    return n;
+}
+
+static bool glass_is_pic(bool mirrored)
+{
+    for (unsigned y = 0; y < MH; y++) {
+        for (unsigned x = 0; x < MW; x++) {
+            const uint16_t mx = (uint16_t)(mirrored ? MW - 1u - x : x);
+
+            if (fake_it8951_glass(mx, (uint16_t)y) != (uint8_t)(g_pic[y][x] * 0x11u)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void model(bool gray16, uint32_t gap, bool mirrored = true)
+{
+    fake_esp32_reset();
+    fake_it8951_enable(CS, EN, MW, MH, IMG_BUF, gap);
+    panel(MW + 8u, MH, gray16, mirrored);           /* a fresh boot: no record offset yet */
+    panel(MW, MH, gray16, mirrored);
+    od_it8951_epaper_begin();
+}
+
+static bool draw(bool gray16, uint8_t waveform)
+{
+    const size_t n = pic_pack(gray16, g_data);
+
+    if (!od_it8951_stream_begin(gray16) || !od_it8951_stream_write(g_data, (uint32_t)n)) {
+        return false;
+    }
+    od_it8951_refresh(waveform);
+    return od_it8951_wait_refresh(30);
+}
+
+static void cold(void)
+{
+    power_cycle();
+    od_it8951_epaper_begin();
+}
+
+/* The first full refresh finds the record at an even gap, at either depth; an odd gap, which a
+ * word burst cannot address row by row, leaves it unknown. */
+static void test_state_calibration(void)
+{
+    static const uint32_t gaps[] = { 0u, 8u, 10u, 30u };
+
+    for (unsigned d = 0; d < 2u; d++) {
+        const bool gray16 = d != 0u;
+
+        for (unsigned i = 0; i < sizeof gaps / sizeof gaps[0]; i++) {
+            model(gray16, gaps[i]);
+            CHECK(!od_it8951_init_failed());
+            CHECK(!od_it8951_state_known() && !od_it8951_state_valid());
+            pic_random(!gray16);
+            CHECK(draw(gray16, OD_IT8951_WAVE_GC16));
+            CHECK(od_it8951_state_known() && od_it8951_state_valid());
+            CHECK(glass_is_pic(true));
+            pic_random(!gray16);
+            CHECK(draw(gray16, OD_IT8951_WAVE_DU));      /* warm: the record is right */
+            CHECK(fake_it8951_ghosts == 0u && glass_is_pic(true));
+            CHECK(fake_it8951_oob == 0u);
+            power_cycle();
+        }
+    }
+    model(true, 9u);
+    pic_random(false);
+    CHECK(draw(true, OD_IT8951_WAVE_GC16));
+    CHECK(!od_it8951_state_known() && od_it8951_state_valid());
+    CHECK(!od_it8951_state_begin(true));
+    power_cycle();
+}
+
+/* A power cut loses the record: the model ghosts a cold DU. Loading the shown frame in load-state
+ * mode first makes the same DU clean, and leaves the image buffer alone. */
+static void test_load_state(void)
+{
+    static uint8_t shown[MH][MW];
+
+    for (unsigned d = 0; d < 2u; d++) {
+        const bool gray16 = d != 0u;
+
+        model(gray16, 8u);
+        pic_random(!gray16);
+        CHECK(draw(gray16, OD_IT8951_WAVE_GC16));
+        memcpy(shown, g_pic, sizeof shown);
+
+        cold();
+        CHECK(od_it8951_state_known() && !od_it8951_state_valid());
+        pic_random(!gray16);
+        CHECK(draw(gray16, OD_IT8951_WAVE_DU));
+        CHECK(fake_it8951_ghosts == 1u);            /* the model sees the stale record */
+        memcpy(shown, g_pic, sizeof shown);
+
+        cold();
+        memcpy(g_pic, shown, sizeof shown);
+        {
+            const size_t n = pic_pack(gray16, g_data);
+            const unsigned refreshes = fake_it8951_refreshes;
+
+            CHECK(od_it8951_state_begin(gray16));
+            CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+            CHECK(!od_it8951_stream_write(g_data, 1u));
+            CHECK(od_it8951_state_commit());
+            CHECK(od_it8951_state_valid());
+            CHECK(fake_it8951_refreshes == refreshes);   /* nothing was drawn */
+        }
+        pic_random(!gray16);
+        CHECK(draw(gray16, OD_IT8951_WAVE_DU));
+        CHECK(fake_it8951_ghosts == 1u && glass_is_pic(true));
+        CHECK(fake_it8951_oob == 0u && fake_esp32_guards_intact());
+
+        /* A short load-state stream pads white. */
+        cold();
+        memset(g_pic, 15, sizeof g_pic);
+        {
+            const size_t n = pic_pack(gray16, g_data);
+
+            CHECK(od_it8951_state_begin(gray16));
+            CHECK(od_it8951_stream_write(g_data, (uint32_t)(n / 2u)));
+            CHECK(od_it8951_state_commit());
+        }
+        /* the glass shows `shown`, not white: drawing against the padded record must ghost */
+        pic_random(!gray16);
+        CHECK(draw(gray16, OD_IT8951_WAVE_DU));
+        CHECK(fake_it8951_ghosts == 2u);
+        power_cycle();
+    }
+}
+
+static void pack_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t *out, size_t *n)
+{
+    for (unsigned r = 0; r < h; r++) {
+        for (unsigned c = 0; c < w; c += 8u) {
+            uint8_t b = 0u;
+
+            for (unsigned k = 0; k < 8u; k++) {
+                b = (uint8_t)(b | ((g_pic[y + r][x + c + k] ? 1u : 0u) << (7u - k)));
+            }
+            out[(*n)++] = b;
+        }
+    }
+}
+
+/* 0x0076 on a cold controller: the old plane rebuilds the record under the rectangle, the new
+ * plane goes to the image buffer at 8 bpp, and the rectangle alone refreshes with DU. */
+static void test_partial(void)
+{
+    static uint8_t before[MH][MW];
+    const uint16_t px = 16u, py = 2u, pw = 24u, ph = 5u;
+
+    for (unsigned m = 0; m < 2u; m++) {
+        const bool mirrored = m == 0u;
+        size_t n = 0u;
+
+        model(false, 8u, mirrored);
+        pic_random(true);
+        CHECK(draw(false, OD_IT8951_WAVE_GC16));
+        memcpy(before, g_pic, sizeof before);
+        cold();
+
+        pack_rect(px, py, pw, ph, g_data, &n);                       /* old plane */
+        for (unsigned y = py; y < py + ph; y++) {
+            for (unsigned x = px; x < px + pw; x++) {
+                g_pic[y][x] = (rnd() & 1u) ? 15u : 0u;
+            }
+        }
+        pack_rect(px, py, pw, ph, g_data, &n);                       /* new plane */
+        fake_esp32_log_clear();
+        CHECK(od_it8951_partial_begin(px, py, pw, ph));
+        CHECK(!od_it8951_partial_refresh());                         /* nothing streamed yet */
+        CHECK(od_it8951_partial_begin(px, py, pw, ph));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n - 1u));
+        CHECK(!od_it8951_partial_refresh());                         /* one byte short */
+        CHECK(od_it8951_partial_begin(px, py, pw, ph));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        CHECK(!od_it8951_stream_write(g_data, 1u));
+        CHECK(od_it8951_partial_refresh());
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_DU);
+        CHECK(fake_it8951_ghosts == 0u);
+        CHECK(glass_is_pic(mirrored));                               /* outside: untouched */
+        CHECK(fake_it8951_oob == 0u && fake_esp32_guards_intact());
+
+        /* An old plane that is not what the glass shows: the model ghosts. */
+        n = 0u;
+        memcpy(g_pic, before, sizeof before);
+        pack_rect(px, py, pw, ph, g_data, &n);
+        pack_rect(px, py, pw, ph, g_data, &n);
+        CHECK(od_it8951_partial_begin(px, py, pw, ph));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        CHECK(od_it8951_partial_refresh());
+        CHECK(fake_it8951_ghosts == 1u);
+        power_cycle();
+    }
+
+    /* Unaligned or out-of-panel rectangles are refused. */
+    model(false, 8u);
+    CHECK(!od_it8951_partial_begin(4u, 0u, 8u, 1u));
+    CHECK(!od_it8951_partial_begin(0u, 0u, 12u, 1u));
+    CHECK(!od_it8951_partial_begin(56u, 0u, 16u, 1u));
+    CHECK(!od_it8951_partial_begin(0u, 7u, 8u, 2u));
+    CHECK(!od_it8951_partial_begin(0u, 0u, 0u, 1u));
+    power_cycle();
+
+    /* No record found: the rectangle refreshes with GC16 and the old plane is dropped. */
+    {
+        size_t n = 0u;
+
+        model(false, 9u);
+        pic_random(true);
+        CHECK(draw(false, OD_IT8951_WAVE_GC16));
+        CHECK(!od_it8951_state_known());
+        pack_rect(px, py, pw, ph, g_data, &n);
+        pack_rect(px, py, pw, ph, g_data, &n);
+        fake_esp32_log_clear();
+        CHECK(od_it8951_partial_begin(px, py, pw, ph));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)n));
+        CHECK(od_it8951_partial_refresh());
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_GC16);
+        CHECK(fake_it8951_ghosts == 0u && fake_it8951_oob == 0u);
+        power_cycle();
+    }
+}
+
+/* The record is valid only while the controller keeps its supply; a geometry change forgets
+ * where it is. */
+static void test_state_validity(void)
+{
+    model(true, 8u);
+    pic_random(false);
+    CHECK(draw(true, OD_IT8951_WAVE_GC16));
+    CHECK(od_it8951_state_valid());
+    od_it8951_sleep();
+    CHECK(!od_it8951_state_valid() && od_it8951_state_known());
+    od_it8951_epaper_begin();
+    CHECK(!od_it8951_state_valid());
+    od_it8951_mark_hw_deinitialized();
+    CHECK(!od_it8951_state_valid());
+
+    od_it8951_epaper_begin();
+    pic_random(false);
+    CHECK(draw(true, OD_IT8951_WAVE_GC16));
+    panel(MW, MH, true);                              /* same geometry: kept */
+    CHECK(od_it8951_state_known() && od_it8951_state_valid());
+    panel(MW, MH - 1u, true);
+    CHECK(!od_it8951_state_known() && !od_it8951_state_valid());
+    CHECK(od_it8951_needs_state(OD_IT8951_WAVE_DU) && od_it8951_needs_state(OD_IT8951_WAVE_A2));
+    CHECK(!od_it8951_needs_state(OD_IT8951_WAVE_GC16) &&
+          !od_it8951_needs_state(OD_IT8951_WAVE_INIT));
+    power_cycle();
+    fake_it8951_disable();
+}
+
 int main(void)
 {
     test_depth_per_stream();
@@ -233,6 +533,10 @@ int main(void)
     test_boot_rows();
     test_refresh_timeout();
     test_failed_init_powers_down();
+    test_state_calibration();
+    test_load_state();
+    test_partial();
+    test_state_validity();
     printf("esp32_it8951: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;
 }

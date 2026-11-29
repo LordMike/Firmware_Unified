@@ -1201,7 +1201,13 @@ extern "C" bool od_xfer_app_begin_partial(uint16_t x, uint16_t y, uint16_t width
         nativeXfer.width = width;
         nativeXfer.height = height;
         displayRailAcquire();
-        native_partial_prepare(x, y, width, height);
+        if (!native_partial_prepare(x, y, width, height)) {
+            od_log_error("display: partial refused, built-in driver not ready");
+            memset(&nativeXfer, 0, sizeof(nativeXfer));
+            displayRailRelease(false);
+            touchResumeAfterUpload();
+            return false;
+        }
         return nativeStarted("partial upload");
     }
     return displayStarted(od_display_begin_partial(x, y, width, height, planeBytes),
@@ -1216,6 +1222,10 @@ extern "C" bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t wavefo
     return native_drive_accepts(color_scheme, waveform);
 }
 
+extern "C" bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed) {
+    return native_drive_ready(waveform, prior_claimed);
+}
+
 extern "C" bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
                                           uint8_t waveform) {
     if (frame == nullptr || frame->total_bytes == 0u) return false;
@@ -1224,7 +1234,7 @@ extern "C" bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint
     nativeXfer.total_bytes = frame->total_bytes;
     nativeXfer.waveform = waveform;
     displayRailAcquire();
-    if (!native_drive_begin(color_scheme) || native_init_failed()) {
+    if (!native_drive_begin(color_scheme, waveform) || native_init_failed()) {
         od_log_error("display: drive frame refused, built-in driver not ready");
         memset(&nativeXfer, 0, sizeof(nativeXfer));
         displayRailRelease(false);
@@ -1285,18 +1295,25 @@ static bool nativeRefresh(uint8_t mode) {
         ok = native_partial_refresh(mode);
     } else if (nativeXfer.mode == NATIVE_XFER_DRIVE) {
         od_log_info("EPD refresh: drive, waveform %u", (unsigned)nativeXfer.waveform);
-        native_drive_refresh(nativeXfer.waveform);
-        ok = native_wait_refresh(60);
+        ok = native_drive_refresh(nativeXfer.waveform) && native_wait_refresh(60);
     } else {
         od_log_info("EPD refresh: %s (mode=%u)", mode == 1u ? "FAST" : "FULL",
                     (unsigned)mode);
         native_direct_refresh(mode);
         ok = native_wait_refresh(60);
     }
+    /* A loaded record is only worth anything to the next frame: keep the controller powered for
+     * the host's retry even when screen_timeout_seconds is 0. */
+    const bool hold = ok && nativeXfer.mode == NATIVE_XFER_DRIVE &&
+                      nativeXfer.waveform == OD_DRIVE_NATIVE_LOAD_STATE;
     endRefresh();
     memset(&nativeXfer, 0, sizeof(nativeXfer));
     touchResumeAfterUpload();
-    displayRailRelease(ok);
+    if (hold) {
+        displayRailReleaseHold();
+    } else {
+        displayRailRelease(ok);
+    }
     return ok;
 }
 

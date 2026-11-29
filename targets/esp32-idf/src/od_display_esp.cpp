@@ -112,9 +112,13 @@ static void rail_off(void)
 
 /* The keep-alive decision once the controller is asleep: warm for the configured window, or off
  * now. Never calls back into od_display, which is mid end_session when it gets here. */
-static void rail_release(void)
+static void rail_release(uint32_t min_ms)
 {
-    const uint32_t window = keep_alive_window_ms();
+    uint32_t window = keep_alive_window_ms();
+
+    if (window < min_ms) {
+        window = min_ms;
+    }
 
     if (pwrmgmState == PWR_OFF) {
         return;
@@ -142,7 +146,12 @@ void displayRailRelease(bool success)
         epdSessionForceOff();
         return;
     }
-    rail_release();
+    rail_release(0u);
+}
+
+void displayRailReleaseHold(void)
+{
+    rail_release(EPD_KEEPALIVE_MAX_S * 1000u);
 }
 
 void epdSessionForceOff(void)
@@ -249,7 +258,7 @@ extern "C" bool od_drive_app_panel_up(const struct DisplayConfig *d)
 extern "C" void od_drive_app_panel_down(void)
 {
     od_epd_esp_close();
-    rail_release();
+    rail_release(0u);
 }
 
 extern "C" void od_drive_app_abort(void)

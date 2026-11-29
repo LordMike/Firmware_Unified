@@ -102,7 +102,7 @@ static bool native_temp_ok(const native_mode_t *m, int8_t t)
 
 /* temp_policy as od_epd_cfg_select_policy() applies it to sequence modes. */
 static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16_t inline_len,
-                            uint8_t *mode, uint8_t *passes, int8_t *temp_c,
+                            bool prior_claimed, uint8_t *mode, uint8_t *passes, int8_t *temp_c,
                             od_color_geometry_t *geom)
 {
     native_mode_t m;
@@ -138,6 +138,11 @@ static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16
     if (!od_drive_app_native_accepts(scheme, m.waveform)) {
         return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
     }
+    /* The caller has already cleared the displayed etag, as a mismatch must. */
+    if (m.waveform != OD_DRIVE_NATIVE_LOAD_STATE &&
+        !od_drive_app_native_ready(&m.waveform, prior_claimed)) {
+        return OD_ERR_DRIVE_ETAG_MISMATCH;
+    }
     if (od_color_display_geometry(d, scheme, geom) != OD_COLOR_OK) {
         return OD_ERR_DRIVE_NO_CONFIG;
     }
@@ -151,7 +156,8 @@ static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16
 #endif
 
 static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od_span_t tail,
-                           uint8_t *passes, int8_t *temp_c, od_color_geometry_t *geom)
+                           bool prior_claimed, uint8_t *passes, int8_t *temp_c,
+                           od_color_geometry_t *geom)
 {
     const struct DisplayConfig *d = od_drive_app_display();
     od_epd_cfg_mode_t hdr;
@@ -161,9 +167,10 @@ static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od
         if (od_drive_app_panel_busy()) {
             return OD_ERR_DRIVE_PANEL_BUSY;
         }
-        return native_begin(d, flags, inline_len, mode, passes, temp_c, geom);
+        return native_begin(d, flags, inline_len, prior_claimed, mode, passes, temp_c, geom);
     }
 #endif
+    (void)prior_claimed;
 
     /* The windowed path is not implemented for a config-declared mode. */
     if ((flags & DRIVE_WRITE_FLAG_PIPELINED) != 0u) {
@@ -233,6 +240,7 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     uint16_t inline_len = 0u;
     bool compressed;
     od_span_t tail;
+    bool prior_claimed;
     uint8_t r[5];
 
     if (body.p == NULL || body.n < DRIVE_START_HDR) {
@@ -252,7 +260,7 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     mode = body.p[0];
     compressed = (body.p[2] & DRIVE_WRITE_FLAG_COMPRESSED) != 0u;
     tail = od_span_drop(body, DRIVE_START_HDR);
-    err = od_drive_etag_check(body.p[2], &tail);
+    err = od_drive_etag_check_claim(body.p[2], &tail, &prior_claimed);
     if (err != 0u) {
         return nack(ctx, err, body.p[0]);
     }
@@ -260,7 +268,7 @@ od_cmd_result_t od_cmd_app_drive_write_start(const od_cmd_ctx_t *ctx, od_span_t 
     /* From here the glass may change (drive_begin aborts whatever was running): only END's
      * new_etag names what it shows next, accepted or refused. */
     od_xfer_app_set_displayed_etag(0u);
-    err = drive_begin(&mode, body.p[2], inline_len, tail, &passes, &temp_c, &geom);
+    err = drive_begin(&mode, body.p[2], inline_len, tail, prior_claimed, &passes, &temp_c, &geom);
     if (err != 0u) {
         return nack(ctx, err, body.p[0]);
     }

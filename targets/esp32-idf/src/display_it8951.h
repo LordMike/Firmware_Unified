@@ -36,7 +36,7 @@ bool od_it8951_init_failed(void);
 bool od_it8951_accepts(bool gray16, uint8_t waveform);
 void od_it8951_epaper_begin(void);
 bool od_it8951_wait_refresh(int timeout_sec);
-/* Controller and supplies off; its image memory is lost, so the next frame is a whole one. */
+/* Controller and supplies off; its image memory and its record of the glass are lost. */
 void od_it8951_sleep(void);
 void od_it8951_mark_hw_deinitialized(void);
 void od_it8951_release_bus(void);
@@ -45,10 +45,31 @@ void od_it8951_release_bus(void);
  * 0 black; 16-gray rows of (w + 1) / 2 bytes, high nibble first, 0 black, 15 white. Rows not
  * delivered load white. Powers the controller up if needed. */
 bool od_it8951_stream_begin(bool gray16);
-/* False when the bytes did not land: nothing open, or past the end of the frame. */
+/* False when the bytes did not land: nothing open, or past the end of the frame. Also feeds the
+ * load-state and partial streams below. */
 bool od_it8951_stream_write(const uint8_t *data, uint32_t len);
 /* Close the frame and refresh the whole panel with this waveform. */
 void od_it8951_refresh(uint8_t waveform);
+
+/* The controller's record of what the glass shows (display_it8951.cpp): every waveform but INIT
+ * and GC16 draws against it, and it is lost whenever the controller's supply goes off. */
+bool od_it8951_needs_state(uint8_t waveform);
+/* Its location is known (found on the first whole-frame refresh of this geometry). */
+bool od_it8951_state_known(void);
+/* It matches the glass now: the controller is up and nothing has cut its supply since the last
+ * whole-frame refresh or load-state frame. */
+bool od_it8951_state_valid(void);
+/* Load-state: one whole frame at this depth, written into the record instead of the image buffer,
+ * through od_it8951_stream_write; commit draws nothing. False when the location is unknown. */
+bool od_it8951_state_begin(bool gray16);
+bool od_it8951_state_commit(void);
+
+/* A 0x0076 rectangle (x and w multiples of 8): its old plane then its new plane, 1-bit rows of
+ * w / 8 bytes, through od_it8951_stream_write. The old plane goes into the record, so the refresh
+ * is DU whether or not the controller was powered off; GC16 when the record's location is
+ * unknown. */
+bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+bool od_it8951_partial_refresh(void);
 
 /* Boot screen: rows at the set_panel depth, each once, top to bottom; full_update refreshes with
  * GC16. */

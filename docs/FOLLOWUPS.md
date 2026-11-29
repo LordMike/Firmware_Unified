@@ -1905,30 +1905,43 @@ markers are firmware-local and contradict the canonical `lut_slot` wording
 (`opendisplay_structs.h`, "references 0xAF"). Do not publish them if the config-driven route
 below is taken.
 
+The controller's record of what the glass shows (the state every waveform but INIT and GC16 draws
+against) is lost with its supply. The firmware finds it in SDRAM at the first full refresh and
+writes it back from host data, so the host must be able to send the frame the glass shows:
+
+- **Drive modes ask for it.** A native mode whose waveform needs the record, sent with
+  `DRIVE_WRITE_FLAG_ETAG` and a non-zero `old_etag` that matches, while the record is lost, is
+  refused `OD_ERR_DRIVE_ETAG_MISMATCH`. The host then sends the frame it claimed in a mode whose
+  `lut_slot[0]` is `0xFE` (`OD_DRIVE_NATIVE_LOAD_STATE`: loads the record, draws nothing), with
+  `END` `new_etag` set to that frame's etag, and retries the original write. A write that claims no
+  prior runs GC16 instead. A controller that keeps its record (warm rail) never asks.
+- **`0x0076` partials work natively**, cold or warm: the old plane rebuilds the record under the
+  rectangle, the new plane is drawn with DU (GC16 if the record was never found). The existing
+  etag guard on `0x0076` already makes the host's old plane the frame the glass shows.
+
 - `../py-opendisplay`:
+  - on `ETAG_MISMATCH` from a native drive write with an `old_etag`, send the stored last frame in
+    the load-state mode and retry once. Presets need a load-state mode (`lut_slot[0]` `0xFE`) per
+    scheme they use;
   - pack each drive frame at the mode's own scheme. The single-pass path requires it to equal the
     display's (`imaging.py`, prepare_multipass);
   - stop the migration planner dropping `0xAE` from configs that carry an `0xB3`;
   - presets naming the waveforms;
-  - fall back to a whole-frame DU/A2 mode when `0x0076` is refused (`partial_enabled` is false
-    on an IT8951).
-- `../opendisplay-protocol`, for the config-driven route:
-  - an IT8951 class and framing in `0xB3`: 16-bit preamble words with an HRDY wait instead of
-    D/C;
-  - a bounded wait-on-register escape (LUTAFSR == 0);
-  - a data-only scratch write, or the image-buffer address as a preset literal;
-  - a capability bit.
-  Each mode then becomes a short sequence carrying its own LD_IMG_AREA format and DPY_AREA mode
-  words. Mirroring and the 1-bit bit order move to the host through the `0x20` frame-layout
-  fields. That is the path that lets an nRF target drive this panel; it needs about 150 B of RAM
-  there, with BLE throughput as the limit.
-- Non-flashing waveforms (DU, A2, DU4, GL16/GLR16/GLD16) draw against the controller's stored
-  previous image, which is lost when the rail is cut (`screen_timeout_seconds` 0, or any AXP2101
-  board). The checklist § E1003 records the outcome on glass. If they ghost, either gate them on a
-  "controller state valid" flag, or keep the IT8951 in standby while fast modes are in use.
-- Warm rail only: the IT8951 can take a `0x0076` rectangle natively (LD_IMG_AREA and DPY_AREA take
-  x/y/w/h) with no device framebuffer. This is not done, because the host cannot tell whether the
-  rail stayed up.
+  - an E1003 preset that wants partials needs a MONO scheme and `partial_update_support` 1 in
+    `0x20`: `compute_partial_region` refuses on either, before asking the device;
+- `../opendisplay-protocol`:
+  - document `lut_slot[0]` `0xFE` as "load the controller's record of the glass" for native
+    controllers, and the ask-by-`ETAG_MISMATCH` flow. No new opcode or wire field is needed;
+  - for the config-driven route: an IT8951 class and framing in `0xB3` (16-bit preamble words with
+    an HRDY wait instead of D/C), a bounded wait-on-register escape (LUTAFSR == 0), a data-only
+    scratch write or the image-buffer address as a preset literal, a memory-burst write for the
+    record, and a capability bit. Each mode then becomes a short sequence carrying its own
+    LD_IMG_AREA format and DPY_AREA mode words. Mirroring and the 1-bit bit order move to the host
+    through the `0x20` frame-layout fields. That is the path that lets an nRF target drive this
+    panel; it needs about 150 B of RAM there, with BLE throughput as the limit.
+- The record's offset (`img_buf - w*h - gap`) and the 1-bit memory mapping were measured on one
+  E1003 only. The M5Paper (ED047TC1, unmirrored) is untested: if calibration finds no offset there,
+  it degrades to GC16 everywhere, which is safe but slow.
 - The parallel FastEPD panels (Inkplate 5 V2, Inkplate 10, M5PaperS3) are not portable to nRF.
   The MCU is their timing controller, so it needs the image locally (FastEPD allocates
   w*h/2 + w*h/4), and the nRF52/nRF54 parts have no parallel bus peripheral. On ESP32 their

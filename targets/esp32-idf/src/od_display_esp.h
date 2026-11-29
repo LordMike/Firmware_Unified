@@ -14,6 +14,9 @@ struct DisplayConfig;
  * forces everything off otherwise. */
 void displayRailAcquire(void);
 void displayRailRelease(bool success);
+/* A successful release that keeps the rail warm for at least EPD_KEEPALIVE_MAX_S, whatever
+ * screen_timeout_seconds says: after a write whose only purpose is the next frame. */
+void displayRailReleaseHold(void);
 
 /* True when the panel is driven by a built-in controller driver rather than drive packets. */
 bool displayConfigUsesNativeDriver(const struct DisplayConfig *d);

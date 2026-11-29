@@ -1518,8 +1518,20 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
         ghosting.
       - Saving it to ESP32 PSRAM before power-off and burst-writing it back after init (1.4 s for
         2.6 MB) made a cold DU after GC16 clean by eye.
-- [ ] Exact base of the displayed-state buffer: the dumps sit up to 8 px off `img_buf - w*h`.
-- [ ] Restore from a host-sent prior frame instead of PSRAM, i.e. the device keeps no copy.
+- [x] **Device-asks flow, no copy on the device** (2026-11-29). Product image on
+      `esp32/it8951-drive-modes`, plaintext, `screen_timeout_seconds` 0 (cold before every frame).
+      - The first full refresh finds the record at `img_buf - w*h - 8` (boot log). Memory bursts
+        carry each 16-bit word high byte first; without the pair swap nothing matched.
+      - GC16 frame A with an etag, then DU frame B claiming A: refused `ETAG_MISMATCH`. A sent in
+        the load-state mode (13.8 s, nothing drawn), retry DU accepted (3.1 s): clean by eye.
+      - The load-state write must keep the rail up for the retry; it holds it 30 s.
+- [x] **`0x0076` partial through py's partial path**, MONO config with `partial_update_support`
+      1, cold controller: PIPE partial, rect (384,780) 120x227, 713 B on the wire, DU on the
+      rectangle only. Clean by eye, rest of the glass untouched.
+- [x] Legacy FAST on a cold controller runs GC16 (log line), clean by eye.
+- [x] Load-state from a 1-bit prior (MONO config): GC16 1-bit frame A, DU B claiming it refused,
+      A in `loadbw` (6.3 s), DU retry (3.0 s) clean by eye. The 1-bit record mapping holds.
+- [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
 - [ ] The timeout, temperature and error-code fixes on hardware; the boot screen on this image.

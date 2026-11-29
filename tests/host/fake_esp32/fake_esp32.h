@@ -35,6 +35,25 @@ void fake_esp32_log_clear(void);
 /* The mode word of the last DPY_AREA (0x0034) sent, or -1. */
 int fake_esp32_last_dpy_mode(void);
 
+/* An IT8951 behind the SPI device, as display_it8951.cpp assumes the E1003's behaves. Off by
+ * default: every word reads fake_esp32_rx_word, as above.
+ *
+ * Memory is 8-bit, pitch w. Loads write the image buffer at LISAR: 4 bpp stores g << 4 with the
+ * high nibble the lower x, 8 bpp stores the byte. DPY_AREA reads the image (UP1SR bit 2: one bit
+ * per pixel, LSB the lower x, eight pixels per byte of a row) and writes g * 0x11 into the record
+ * of the glass, w * h bytes at img_buf - w * h - gap. A separate model of the glass counts a
+ * ghost for every refresh with a waveform other than INIT/GC16 whose rectangle's record differs
+ * from what the glass shows. EN going low fills the memory with noise. Memory bursts carry each
+ * 16-bit word high byte first, so a byte at an even address travels second. */
+void fake_it8951_enable(int cs_pin, int en_pin, uint16_t w, uint16_t h, uint32_t img_buf,
+                        uint32_t gap);
+void fake_it8951_disable(void);
+uint8_t *fake_it8951_mem(uint32_t addr);   /* NULL out of range */
+uint8_t fake_it8951_glass(uint16_t x, uint16_t y);
+extern unsigned fake_it8951_ghosts;        /* refreshes that drew against a stale record */
+extern unsigned fake_it8951_refreshes;
+extern unsigned fake_it8951_oob;           /* memory accesses outside the model */
+
 /* Allocations: each block carries guard bytes after its requested size. */
 size_t fake_esp32_live_blocks(void);
 bool fake_esp32_guards_intact(void);

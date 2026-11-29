@@ -4,6 +4,8 @@
 #include "display_it8951.h"
 #include "display_service.h"
 #include "od_controller_esp.h"
+#include "od_drive_app.h"
+#include "od_log.h"
 #include "od_sensor_sht40.h"
 #include "structs.h"
 #if defined(OPENDISPLAY_FASTEPD)
@@ -136,8 +138,15 @@ bool native_direct_write_chunk(const uint8_t *data, uint32_t len) {
 
 void native_direct_refresh(int refresh_mode) {
     if (is_it8951()) {
+        /* FAST draws against the controller's record of the glass, which a legacy upload has no
+         * way to resend: without it the frame is a full one. */
+        const bool fast = refresh_mode == 1 && od_it8951_state_valid();
+
+        if (refresh_mode == 1 && !fast) {
+            od_log_info("it8951: FAST runs GC16, the controller does not know what the glass shows");
+        }
         it8951_update_temperature();
-        od_it8951_refresh(refresh_mode == 1 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
+        od_it8951_refresh(fast ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
         return;
     }
     PARALLEL(fastepd_direct_refresh(refresh_mode));
@@ -153,23 +162,28 @@ void native_mark_hw_deinitialized(void) {
     PARALLEL(fastepd_mark_hw_deinitialized());
 }
 
-void native_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
-    if (is_it8951()) return;
+bool native_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    if (is_it8951()) { it8951_load(); return od_it8951_partial_begin(x, y, w, h); }
     PARALLEL(fastepd_partial_prepare(x, y, w, h));
+    return PARALLEL_OR(true, false);
 }
 
 bool native_partial_write_chunk(const uint8_t *data, uint32_t len) {
-    if (is_it8951()) return false;
+    if (is_it8951()) return od_it8951_stream_write(data, len);
     return PARALLEL_OR(fastepd_partial_write_chunk(data, len), false);
 }
 
 bool native_partial_refresh(int refresh_mode) {
-    if (is_it8951()) return false;
+    if (is_it8951()) {
+        (void)refresh_mode;
+        it8951_update_temperature();
+        return od_it8951_partial_refresh();
+    }
     return PARALLEL_OR(fastepd_partial_refresh(refresh_mode), false);
 }
 
 bool native_partial_supported(void) {
-    return !is_it8951();
+    return true;
 }
 
 bool native_drive_supported(void) {
@@ -183,21 +197,35 @@ bool native_drive_temp_c(int *temp_c) {
 bool native_drive_accepts(uint8_t color_scheme, uint8_t waveform) {
     if (!is_it8951()) return false;
     it8951_load();
-    if (color_scheme == OD_COLOR_SCHEME_GRAY16) return od_it8951_accepts(true, waveform);
-    if (color_scheme == OD_COLOR_SCHEME_MONO) return od_it8951_accepts(false, waveform);
-    return false;
+    if (color_scheme != OD_COLOR_SCHEME_GRAY16 && color_scheme != OD_COLOR_SCHEME_MONO) return false;
+    if (waveform == OD_DRIVE_NATIVE_LOAD_STATE) {
+        return od_it8951_state_known() &&
+               od_it8951_accepts(color_scheme == OD_COLOR_SCHEME_GRAY16, OD_IT8951_WAVE_INIT);
+    }
+    return od_it8951_accepts(color_scheme == OD_COLOR_SCHEME_GRAY16, waveform);
 }
 
-bool native_drive_begin(uint8_t color_scheme) {
+bool native_drive_ready(uint8_t *waveform, bool prior_claimed) {
+    if (!is_it8951() || !od_it8951_needs_state(*waveform) || od_it8951_state_valid()) return true;
+    if (prior_claimed && od_it8951_state_known()) return false;
+    *waveform = OD_IT8951_WAVE_GC16;
+    return true;
+}
+
+bool native_drive_begin(uint8_t color_scheme, uint8_t waveform) {
     if (!is_it8951()) return false;
     it8951_load();
-    return od_it8951_stream_begin(color_scheme == OD_COLOR_SCHEME_GRAY16);
+    const bool gray16 = color_scheme == OD_COLOR_SCHEME_GRAY16;
+    return waveform == OD_DRIVE_NATIVE_LOAD_STATE ? od_it8951_state_begin(gray16)
+                                                  : od_it8951_stream_begin(gray16);
 }
 
-void native_drive_refresh(uint8_t waveform) {
-    if (!is_it8951()) return;
+bool native_drive_refresh(uint8_t waveform) {
+    if (!is_it8951()) return false;
+    if (waveform == OD_DRIVE_NATIVE_LOAD_STATE) return od_it8951_state_commit();
     it8951_update_temperature();
     od_it8951_refresh(waveform);
+    return true;
 }
 
 } // extern "C"

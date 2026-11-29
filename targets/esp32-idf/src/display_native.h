@@ -33,22 +33,26 @@ void native_direct_sleep(void);
 /* The next push fully re-initialises the controller. Call whenever the panel rail is cut. */
 void native_mark_hw_deinitialized(void);
 
-/* The IT8951 loses its image memory whenever the panel rail is cut, and the host cannot tell
- * whether it was, so it takes no 0x0076 rectangle update: its partials are whole frames in a
- * drive mode. */
+/* 0x0076 rectangles: the old plane then the new plane, 1-bit. The IT8951 writes the old plane
+ * into its record of the glass, so a rectangle draws with DU after a power cut too. False when
+ * the controller is not ready. */
 bool native_partial_supported(void);
-void native_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+bool native_partial_prepare(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
 bool native_partial_write_chunk(const uint8_t *data, uint32_t len);
 bool native_partial_refresh(int refresh_mode);
 
 /* Drive modes on a built-in controller (od_drive_app.h, OD_DRIVE_NATIVE): IT8951 only. A frame of
- * color_scheme MONO or GRAY16, drawn with the controller's waveform number. */
+ * color_scheme MONO or GRAY16, drawn with the controller's waveform number, or taken as its
+ * record of the glass for OD_DRIVE_NATIVE_LOAD_STATE. */
 bool native_drive_supported(void);
 /* The temperature the controller refreshes with, which temp_policy must judge too. */
 bool native_drive_temp_c(int *temp_c);
 bool native_drive_accepts(uint8_t color_scheme, uint8_t waveform);
-bool native_drive_begin(uint8_t color_scheme);
-void native_drive_refresh(uint8_t waveform);
+/* od_drive_app_native_ready (od_drive_app.h). */
+bool native_drive_ready(uint8_t *waveform, bool prior_claimed);
+bool native_drive_begin(uint8_t color_scheme, uint8_t waveform);
+/* False when the frame did not land. */
+bool native_drive_refresh(uint8_t waveform);
 
 #ifdef __cplusplus
 }

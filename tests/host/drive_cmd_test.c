@@ -111,7 +111,22 @@ static uint32_t g_native_bytes;
 bool od_drive_app_native(void) { return g_native; }
 bool od_drive_app_native_accepts(uint8_t scheme, uint8_t waveform)
 {
-    return (scheme == OD_COLOR_SCHEME_MONO || scheme == OD_COLOR_SCHEME_GRAY16) && waveform <= 7u;
+    return (scheme == OD_COLOR_SCHEME_MONO || scheme == OD_COLOR_SCHEME_GRAY16) &&
+           (waveform <= 7u || waveform == OD_DRIVE_NATIVE_LOAD_STATE);
+}
+/* Waveforms 0 (INIT) and 2 (GC16) draw from nothing; the rest need the controller to know what
+ * the glass shows. g_state_known: the controller can take a prior (load-state mode). */
+static bool g_state_valid = true, g_state_known = true;
+bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed)
+{
+    if (*waveform == 0u || *waveform == 2u || g_state_valid) {
+        return true;
+    }
+    if (prior_claimed && g_state_known) {
+        return false;
+    }
+    *waveform = 2u;
+    return true;
 }
 bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t waveform)
 {
@@ -735,7 +750,7 @@ static void test_start_etag(void)
 /* 16x4 MONO display 0 on a built-in controller: no 0xB1, modes with no sequence whose
  * lut_slot[0] is the waveform. 0 "gc16" (inherit, wave 2), 1 "gray" (GRAY16, wave 3),
  * 2 "warm" (wave 1, [25..30] SUBSTITUTE), 3 "seq" (carries a sequence), 4 "bwr" (BWR),
- * 5 "wave9" (waveform 9). */
+ * 5 "wave9" (waveform 9), 6 "du" (wave 1), 7 "load" (load-state). */
 static void store_native_cfg(void)
 {
     const struct { const char *name; uint8_t scheme, wave; int8_t lo, hi; uint8_t pol; uint8_t seq; }
@@ -746,13 +761,15 @@ static void store_native_cfg(void)
         { "seq", 0xFFu, 1u, 0, 0, 0, 3u },
         { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u },
         { "wave9", 0xFFu, 9u, 0, 0, 0, 0u },
+        { "du", 0xFFu, 1u, 0, 0, 0, 0u },
+        { "load", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u },
     };
     fx_cfg_t c;
 
     g_disp = fx_display(0u, 16u, 4u, 0u);
     fx_cfg_begin(&c, 1u);
     fx_cfg_legacy_head(&c, &g_disp);
-    for (uint8_t i = 0; i < 6u; i++) {
+    for (uint8_t i = 0; i < 8u; i++) {
         memset(g_b, 0, 40u);
         g_b[1] = i;
         strncpy((char *)&g_b[2], m[i].name, 12u);
@@ -825,6 +842,44 @@ static void test_native(void)
         const uint8_t b[5] = { 0, 0, DRIVE_WRITE_FLAG_INLINE_LUT, 4, 0 };
         CHECK(start(b, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_UNSUPPORTED, 0u)));
     }
+    CASE("native: a state-dependent waveform on a controller that knows the glass runs as asked");
+    {
+        const uint8_t b[5] = { 6, 0, 0, 0, 0 };
+        g_state_valid = true;
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 1u);
+    }
+    CASE("native: state lost, the host claims a prior: ETAG_MISMATCH asks for it, nothing adopted");
+    {
+        const uint8_t b[9] = { 6, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
+        const unsigned adopts = g_native_adopts;
+        g_state_valid = false;
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(b, sizeof b) == OD_CMD_NACK &&
+              reply_is(NACK(OD_ERR_DRIVE_ETAG_MISMATCH, 6u)));
+        CHECK(g_native_adopts == adopts && g_displayed_etag == 0u);
+    }
+    CASE("native: the prior loads in load-state mode whatever the state");
+    {
+        const uint8_t b[5] = { 7, 0, 0, 0, 0 };
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == OD_DRIVE_NATIVE_LOAD_STATE);
+        CHECK(g_native_bytes == 8u);
+    }
+    CASE("native: state lost, no prior claimed: the full refresh runs instead");
+    {
+        const uint8_t b[5] = { 6, 0, 0, 0, 0 };
+        const uint8_t e0[9] = { 6, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0, 0, 0, 0 };
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 2u);
+        CHECK(start(e0, sizeof e0) == OD_CMD_OK && g_native_wave == 2u);
+    }
+    CASE("native: state lost on a controller that cannot take a prior: full refresh, even claimed");
+    {
+        const uint8_t b[9] = { 6, 0, DRIVE_WRITE_FLAG_ETAG, 0, 0, 0x11, 0x22, 0x33, 0x44 };
+        g_state_known = false;
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(b, sizeof b) == OD_CMD_OK && g_native_wave == 2u);
+        g_state_known = true;
+    }
+    g_state_valid = true;
     od_drive_app_abort();
     od_xfer_reset();
     g_native = false;

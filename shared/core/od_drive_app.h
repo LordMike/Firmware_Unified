@@ -48,15 +48,27 @@ int8_t od_drive_app_temp_c(void);
  * one, a drive mode does not carry a sequence: its 0xAE has seq_len 0, passes 1, and lut_slot[0]
  * names a waveform the controller holds (IT8951: 0 INIT, 1 DU, 2 GC16, 3 GL16, 4 GLR16, 5 GLD16,
  * 6 A2, 7 DU4). The mode's color_scheme (or the display's, for 0xFF) sets the frame's depth, so
- * one config serves 1-bit and 16-gray modes. */
+ * one config serves 1-bit and 16-gray modes.
+ *
+ * A waveform that draws against the controller's record of the glass cannot run once that record
+ * is lost (a power cut). The host is asked for the prior through the displayed etag: a START that
+ * claims old_etag is then refused ETAG_MISMATCH, and the host sends the frame the glass shows in
+ * the load-state mode (lut_slot[0] = OD_DRIVE_NATIVE_LOAD_STATE), whose END new_etag names it
+ * again, and retries. A START that claims nothing is drawn with a full refresh instead. */
+#define OD_DRIVE_NATIVE_LOAD_STATE 0xFEu
 #ifndef OD_DRIVE_NATIVE
 #define OD_DRIVE_NATIVE 0
 #endif
 #if OD_DRIVE_NATIVE
 /* Display 0 is on a built-in controller driver. */
 bool od_drive_app_native(void);
-/* Whether the controller can draw a frame of this scheme with this waveform. */
+/* Whether the controller can draw a frame of this scheme with this waveform (or, for
+ * OD_DRIVE_NATIVE_LOAD_STATE, take it as its record of the glass). */
 bool od_drive_app_native_accepts(uint8_t color_scheme, uint8_t waveform);
+/* Whether `waveform` can be drawn now. If it needs the controller's record of the glass and that
+ * is lost: false when the host claimed a prior (it is asked for it), otherwise true with
+ * *waveform replaced by the controller's full refresh. */
+bool od_drive_app_native_ready(uint8_t *waveform, bool prior_claimed);
 /* Panel up and the transfer state taken over for one frame of `frame`, drawn with `waveform` at
  * END. False leaves the panel down. */
 bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
