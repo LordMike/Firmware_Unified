@@ -55,8 +55,9 @@ bool native_drive_ready(uint8_t *waveform, bool needs_record, bool prior_claimed
                         bool may_substitute);
 /* A whole frame, or `rect` of the panel (NULL = whole). */
 bool native_drive_begin(uint8_t color_scheme, uint8_t waveform, const od_drive_rect_t *rect);
-/* False when the frame did not land. */
-bool native_drive_refresh(uint8_t waveform);
+/* False when the frame did not land. `clear` (OD_DRIVE_NATIVE_NONE: none) is drawn from the
+ * same frame before `waveform`. */
+bool native_drive_refresh(uint8_t clear, uint8_t waveform);
 
 #ifdef __cplusplus
 }

@@ -969,8 +969,11 @@ native_controllers:
     # partial: area = takes a rectangle, drawn from nothing (GC16, INIT); fast = takes a
     # rectangle and draws against the controller's record of the glass, which the device asks
     # the host for when lost. rect_align 2: 16-gray rectangles on even columns (1-bit: 8).
+    # clear: a waveform drawn before `waveform` (lut_slot[1]); mode 0 clears with INIT, then
+    # draws GC16, and `gc16` is the same refresh without the clear.
     modes: &ed103tc2_modes
-      - { name: full,   waveform: GC16,  partial: area }
+      - { name: full,   waveform: GC16,  clear: INIT, partial: area }
+      - { name: gc16,   waveform: GC16,  partial: area }
       - { name: gray16, waveform: GC16,  scheme: GRAY16, partial: area, rect_align: 2 }
       - { name: mono,   waveform: GC16,  scheme: MONO,   partial: area }
       - { name: du,     waveform: DU,    scheme: MONO,   partial: fast }

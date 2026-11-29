@@ -152,6 +152,15 @@ debug build, `photos/ee02_dualcs_*.jpg` rigcam crops). Two defects, both needed:
 - [ ] Nordic: `od_epd_nordic.c` still frames CS per cmd/data call; a dual-CS panel there needs
       the same fix
 
+### EFR32BG22 (`efr32bg22-slc`) — drive-mode rectangles, WINDOW/FILL on (2026-11-29)
+
+Host-tested and built only (release image text 229,344 B, heap margin +1,216 B). Nothing below
+has run on a board.
+- [ ] A sequence mode's whole frame unchanged with `OD_EPD_WITH_WINDOW=1` (boot screen, `0x0070`,
+      `0x0085`), on one unit.
+- [ ] `0x0085` RECT on a mode with an AREA or FAST tail; needs such a preset first
+      (docs/FOLLOWUPS.md § Drive-mode rectangles).
+
 ### EFR32BG22 (`efr32bg22-slc`) — 3.0 rollout on six units, 2026-11-13
 
 Release image `v3/head2` `3c5e1f7` (gbl sha256 `5366fdf2…`, RAM gate heap 9,664 B), delivered by
@@ -1546,6 +1555,8 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
         loaded (20.8 s), retry 1.3 s;
       - `full` (AREA, GC16) rectangle (200,960) 400x320: no ask, 4.5 s.
 - [ ] Rectangles on a warm controller (no ask), and A2/DU4/GLR16/GLD16 rectangles.
+- [ ] Mode 0 `full` as INIT then GC16 (`lut_slot[1]` drawn first), whole frame and rectangle;
+      the old single GC16 is now mode 1 `gc16`, and the load modes moved to 11/12.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.

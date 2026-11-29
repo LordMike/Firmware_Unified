@@ -225,11 +225,15 @@ bool native_drive_begin(uint8_t color_scheme, uint8_t waveform, const od_drive_r
                                                   : od_it8951_stream_begin(gray16);
 }
 
-bool native_drive_refresh(uint8_t waveform) {
+bool native_drive_refresh(uint8_t clear, uint8_t waveform) {
     if (!is_it8951()) return false;
     if (waveform == OD_DRIVE_NATIVE_LOAD_STATE) return od_it8951_state_commit();
     it8951_update_temperature();
-    od_it8951_refresh(waveform);
+    if (clear == OD_DRIVE_NATIVE_NONE) {
+        od_it8951_refresh(waveform);
+    } else {
+        od_it8951_refresh_then(clear, waveform);
+    }
     return true;
 }
 

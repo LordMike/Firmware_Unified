@@ -59,6 +59,8 @@ class OdEpdAdapter {
      * calls because the library split the init across them; here the sequence
      * says where the frame goes. */
     int  beginPass(uint8_t pass);
+    /* Narrow WINDOW/FILL to a rectangle until the next selectModeIndex. */
+    void setWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
     void writeData(const uint8_t *data, int len);
     /* Two-plane panels only (3-colour). Advances to the sequence's next image
      * marker; fails if the sequence declares no second plane. */

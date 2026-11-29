@@ -591,11 +591,6 @@ static void display_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_
     write_data(mode);
 }
 
-static void display_area(uint16_t mode)
-{
-    display_rect(0u, 0u, s_w, s_h, mode);
-}
-
 /* A rectangle row in wire order (1-bit: MSB the leftmost pixel, 1 white; 16-gray: high nibble
  * first) as the controller stores it, one byte per pixel, mirrored like every other row: gray g
  * is g << 4 in the image buffer and g * 0x11 in the record. */
@@ -770,7 +765,22 @@ static void stream_append(const uint8_t *data, uint32_t len)
 
 /* The streamed rectangle, refreshed alone. The record under it follows the glass, so its
  * validity is unchanged. */
-static bool rect_refresh(uint8_t waveform)
+/* Draws the loaded image in the rectangle with `waveform`, then with `then` unless it is
+ * OD_IT8951_WAVE_NONE: the image buffer still holds the frame. */
+static void draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t waveform,
+                      uint8_t then)
+{
+    display_rect(x, y, w, h, waveform);
+    wait_hrdy();
+    wait_lut();
+    if (then != OD_IT8951_WAVE_NONE && !s_timed_out) {
+        display_rect(x, y, w, h, then);
+        wait_hrdy();
+        wait_lut();
+    }
+}
+
+static bool rect_refresh(uint8_t waveform, uint8_t then)
 {
     if (!s_streaming || s_kind != STREAM_PARTIAL || s_row_fill != 0u ||
         s_rows_sent != stream_rows()) {
@@ -780,18 +790,16 @@ static bool rect_refresh(uint8_t waveform)
     /* The rectangle sits in the image buffer at 8 bpp: the 1-bit read mode must be off. */
     write_reg(REG_UP1SR + 2u, (uint16_t)(read_reg(REG_UP1SR + 2u) & ~(1u << 2)));
     apply_temperature();
-    display_rect(rect_mem_x(), s_py, s_pw, s_ph, waveform);
-    wait_hrdy();
-    wait_lut();
+    draw_rect(rect_mem_x(), s_py, s_pw, s_ph, waveform, then);
     return !s_timed_out;
 }
 
-static void refresh(uint8_t waveform)
+static void refresh(uint8_t waveform, uint8_t then)
 {
     const bool gray16 = s_stream_gray16;
 
     if (s_streaming && s_kind == STREAM_PARTIAL) {
-        (void)rect_refresh(waveform);
+        (void)rect_refresh(waveform, then);
         return;
     }
     if (!s_streaming || s_kind != STREAM_IMAGE) {
@@ -803,9 +811,7 @@ static void refresh(uint8_t waveform)
         write_reg(REG_BGVR, 0x00FFu);
     }
     apply_temperature();
-    display_area(waveform);
-    wait_hrdy();
-    wait_lut();
+    draw_rect(0u, 0u, s_w, s_h, waveform, then);
     if (!s_timed_out) {
         s_state_valid = true;
         state_calibrate(gray16);
@@ -925,8 +931,13 @@ extern "C" bool od_it8951_stream_write(const uint8_t *data, uint32_t len)
 
 extern "C" void od_it8951_refresh(uint8_t waveform)
 {
+    od_it8951_refresh_then(waveform, OD_IT8951_WAVE_NONE);
+}
+
+extern "C" void od_it8951_refresh_then(uint8_t waveform, uint8_t then)
+{
     if (s_hw_ready) {
-        refresh(waveform);
+        refresh(waveform, then);
     }
 }
 
@@ -1013,7 +1024,8 @@ extern "C" bool od_it8951_partial_begin(uint16_t x, uint16_t y, uint16_t w, uint
 extern "C" bool od_it8951_partial_refresh(void)
 {
     return s_hw_ready &&
-           rect_refresh(s_state_gap >= 0 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16);
+           rect_refresh(s_state_gap >= 0 ? OD_IT8951_WAVE_DU : OD_IT8951_WAVE_GC16,
+                        OD_IT8951_WAVE_NONE);
 }
 
 extern "C" void od_it8951_release_bus(void)

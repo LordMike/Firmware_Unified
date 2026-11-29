@@ -47,7 +47,7 @@ CAPS = {"bg22": 3120, "esp32": 4096, "nordic": 4096}
 CLASSES = {
     "default": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 4096,
                 "targets": ["esp32", "nordic"]},
-    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": False, "config": 3120, "targets": ["bg22"]},
+    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 3120, "targets": ["bg22"]},
 }
 TYPICAL_BASE = 3 + 2 + 24 + 24 + 32 + 48 + 24 + 32 + 32 + 66 + 130
 
@@ -701,9 +701,11 @@ def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, by
     """panels.yaml native_controllers[].modes -> (mode_index, 0xAE, body), in order."""
     out = []
     for i, m in enumerate(ent.get("modes") or []):
-        wave = IT8951_WAVE[m["waveform"]]
+        slots = [IT8951_WAVE[m["waveform"]]]
+        if "clear" in m:                     # lut_slot[1]: drawn before lut_slot[0]
+            slots.append(IT8951_WAVE[m["clear"]])
         body = mode_body(i, m["name"], b"", scheme=NATIVE_SCHEME[m.get("scheme", "inherit")],
-                         slots=[wave], instance=instance)
+                         slots=slots, instance=instance)
         if "partial" in m:
             body += mode_tail(PARTIAL_FLAGS[m["partial"]], 0, rect_align=int(m.get("rect_align", 0)))
         out.append((i, PKT_MODE, body))

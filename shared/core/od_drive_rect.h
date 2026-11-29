@@ -21,6 +21,7 @@
 #ifndef OD_DRIVE_RECT_H
 #define OD_DRIVE_RECT_H
 
+#include "od_color.h"
 #include "od_span.h"
 #include "opendisplay_protocol.h"
 
@@ -104,5 +105,27 @@ static inline bool od_drive_rect_fits(const od_drive_rect_t *r, const od_drive_m
            (uint32_t)r->y + r->h <= panel_h && ppb != 0u && (x->align % ppb) == 0u &&
            (r->x % x->align) == 0u && (r->w % x->align) == 0u;
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct DisplayConfig;
+
+/* od_drive_rect.c, built where OD_EPD_WITH_WINDOW or OD_DRIVE_NATIVE is set. */
+
+/* The first 0xAE of `instance` with this mode_index, its tail read as mode flags. A mode with no
+ * v1 tail has none: it takes no rectangle and, on a built-in controller, needs no prior. The
+ * config index must be built. */
+od_drive_mode_ext_t od_drive_mode_ext(uint8_t instance, uint8_t mode);
+/* The stream of a RECT write: the rectangle at `scheme`, checked against the panel and the mode's
+ * alignment, doubled into old + new planes when `old_plane`. Returns 0 or OD_ERR_DRIVE_*. */
+uint8_t od_drive_rect_geometry(const struct DisplayConfig *d, uint8_t scheme,
+                               const od_drive_rect_t *r, const od_drive_mode_ext_t *x,
+                               bool old_plane, od_color_geometry_t *g);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OD_DRIVE_RECT_H */

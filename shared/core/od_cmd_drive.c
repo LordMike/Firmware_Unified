@@ -58,81 +58,12 @@ static uint8_t pass_error(int rc)
          : rc == OD_EPD_RC_BUSY ? OD_ERR_DRIVE_PANEL_BUSY : OD_ERR_DRIVE_NO_CONFIG;
 }
 
-#if OD_EPD_WITH_WINDOW || OD_DRIVE_NATIVE
-/* The first 0xAE of `instance` with this mode_index, its tail read as mode flags. A mode with
- * no v1 tail has none: it takes no rectangle and, on a built-in controller, needs no prior. The
- * config index must be built. */
-static od_drive_mode_ext_t mode_ext(uint8_t instance, uint8_t mode)
-{
-    for (int i = 0; i < od_cfg_index_count(); i++) {
-        const od_cfg_entry_t *e = od_cfg_index_entry(i);
-        uint8_t h[MODE_HEAD];
-        uint8_t t[OD_DRIVE_MODE_EXT_OFF_ALIGN + 1u];
-        uint32_t off;
-        uint32_t n;
-
-        if (e == NULL || e->type != OD_PKT_DISPLAY_MODE || e->instance != instance ||
-            e->sub != mode) {
-            continue;
-        }
-        if (e->len < MODE_HEAD || od_cfg_read(e, 0u, h, sizeof h) != sizeof h) {
-            break;
-        }
-        off = MODE_HEAD + ((uint32_t)h[MODE_OFF_SEQLEN] | ((uint32_t)h[MODE_OFF_SEQLEN + 1u] << 8));
-        if (off >= e->len) {
-            break;
-        }
-        n = e->len - off;
-        if (n > sizeof t) {
-            n = sizeof t;
-        }
-        if (od_cfg_read(e, (uint16_t)off, t, (uint16_t)n) != n) {
-            break;
-        }
-        return od_drive_mode_ext_parse(t, (uint16_t)n);
-    }
-    return od_drive_mode_ext_parse(NULL, 0u);
-}
-
-/* The stream of a RECT write: the rectangle at the mode's scheme, checked against the panel and
- * the mode's alignment, and doubled into old + new planes when `old_plane`. */
-static uint8_t rect_geometry(const struct DisplayConfig *d, uint8_t scheme,
-                             const od_drive_rect_t *r, const od_drive_mode_ext_t *x,
-                             bool old_plane, od_color_geometry_t *g)
-{
-    if (r->w == 0u || r->h == 0u) {
-        return OD_ERR_DRIVE_BAD_ARGS;
-    }
-    if ((x->flags & (OD_DRIVE_MODE_FLAG_AREA | OD_DRIVE_MODE_FLAG_FAST)) == 0u ||
-        !od_color_layout_is_linear(d) ||
-        od_color_direct_geometry(scheme, r->w, r->h, g) != OD_COLOR_OK ||
-        g->bits_per_pixel == 0u || g->bits_per_pixel > 8u) {
-        return OD_ERR_DRIVE_UNSUPPORTED;
-    }
-    if (!od_drive_rect_fits(r, x, d->pixel_width, d->pixel_height,
-                            (uint8_t)(8u / g->bits_per_pixel))) {
-        return OD_ERR_DRIVE_BAD_ARGS;
-    }
-    if (old_plane) {
-        if (g->part_count != 1u || g->part_bytes[0] > UINT32_MAX / 2u) {
-            return OD_ERR_DRIVE_UNSUPPORTED;
-        }
-        g->layout = OD_COLOR_LAYOUT_CONTROLLER_PLANES;
-        g->part_count = 2u;
-        g->part_width[1] = g->part_width[0];
-        g->row_bytes[1] = g->row_bytes[0];
-        g->part_bytes[1] = g->part_bytes[0];
-        g->total_bytes = g->part_bytes[0] * 2u;
-    }
-    return 0u;
-}
-#endif
-
 #if OD_DRIVE_NATIVE
 
 typedef struct {
     uint8_t color_scheme;
     uint8_t waveform;
+    uint8_t clear;       /* lut_slot[1]: drawn before waveform, OD_DRIVE_NATIVE_NONE for none */
     int8_t  temp_min_c;
     int8_t  temp_max_c;
     uint8_t temp_policy;
@@ -161,6 +92,7 @@ static uint8_t native_mode(uint8_t instance, uint8_t mode, native_mode_t *out)
         out->temp_max_c = (int8_t)h[MODE_OFF_TMIN + 1u];
         out->temp_policy = h[MODE_OFF_TMIN + 2u];
         out->waveform = h[MODE_OFF_SLOT];
+        out->clear = h[MODE_OFF_SLOT + 1u];
         return 0u;
     }
     return OD_ERR_DRIVE_BAD_MODE;
@@ -208,16 +140,19 @@ static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16
             *mode = 0u;
         }
     }
-    x = mode_ext(d->instance_number, *mode);
+    x = od_drive_mode_ext(d->instance_number, *mode);
     scheme = m.color_scheme == 0xFFu ? d->color_scheme : m.color_scheme;
-    if (!od_drive_app_native_accepts(scheme, m.waveform)) {
+    if (!od_drive_app_native_accepts(scheme, m.waveform) ||
+        (m.clear != OD_DRIVE_NATIVE_NONE &&
+         (m.waveform == OD_DRIVE_NATIVE_LOAD_STATE || m.clear == OD_DRIVE_NATIVE_LOAD_STATE ||
+          !od_drive_app_native_accepts(scheme, m.clear)))) {
         return OD_ERR_DRIVE_SEQ_UNSUPPORTED;
     }
     if (rect != NULL && m.waveform == OD_DRIVE_NATIVE_LOAD_STATE) {
         return OD_ERR_DRIVE_UNSUPPORTED;
     }
     if (rect != NULL) {
-        rc = rect_geometry(d, scheme, rect, &x, false, geom);
+        rc = od_drive_rect_geometry(d, scheme, rect, &x, false, geom);
         if (rc != 0u) {
             return rc;
         }
@@ -231,7 +166,7 @@ static uint8_t native_begin(const struct DisplayConfig *d, uint8_t flags, uint16
                                    prior_claimed, rect == NULL)) {
         return OD_ERR_DRIVE_ETAG_MISMATCH;
     }
-    if (!od_drive_app_native_adopt(geom, scheme, m.waveform, rect)) {
+    if (!od_drive_app_native_adopt(geom, scheme, m.clear, m.waveform, rect)) {
         od_drive_app_abort();
         return OD_ERR_DRIVE_NO_CONFIG;
     }
@@ -287,7 +222,7 @@ static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od
     scheme = hdr.color_scheme == 0xFFu ? d->color_scheme : hdr.color_scheme;
     if (rect != NULL) {
 #if OD_EPD_WITH_WINDOW
-        const od_drive_mode_ext_t x = mode_ext(d->instance_number, *mode);
+        const od_drive_mode_ext_t x = od_drive_mode_ext(d->instance_number, *mode);
         const bool fast = (x.flags & OD_DRIVE_MODE_FLAG_FAST) != 0u;
         uint8_t rc;
 
@@ -297,7 +232,7 @@ static uint8_t drive_begin(uint8_t *mode, uint8_t flags, uint16_t inline_len, od
         if (fast && hdr.passes != 1u) {
             return OD_ERR_DRIVE_UNSUPPORTED;
         }
-        rc = rect_geometry(d, scheme, rect, &x, fast, geom);
+        rc = od_drive_rect_geometry(d, scheme, rect, &x, fast, geom);
         if (rc != 0u) {
             return rc;
         }

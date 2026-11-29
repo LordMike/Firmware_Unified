@@ -1082,6 +1082,7 @@ struct NativeXferState {
     uint16_t width;
     uint16_t height;
     uint8_t waveform;
+    uint8_t clear;
 };
 
 static NativeXferState nativeXfer = {};
@@ -1228,12 +1229,14 @@ extern "C" bool od_drive_app_native_ready(uint8_t *waveform, bool needs_record,
 }
 
 extern "C" bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t color_scheme,
-                                          uint8_t waveform, const od_drive_rect_t *rect) {
+                                          uint8_t clear, uint8_t waveform,
+                                          const od_drive_rect_t *rect) {
     if (frame == nullptr || frame->total_bytes == 0u) return false;
     touchSuspendForUpload();
     nativeXfer.mode = NATIVE_XFER_DRIVE;
     nativeXfer.total_bytes = frame->total_bytes;
     nativeXfer.waveform = waveform;
+    nativeXfer.clear = clear;
     displayRailAcquire();
     nativeXfer.x = nativeXfer.y = nativeXfer.width = nativeXfer.height = 0u;
     if (rect != nullptr) {
@@ -1303,13 +1306,15 @@ static bool nativeRefresh(uint8_t mode) {
         ok = native_partial_refresh(mode);
     } else if (nativeXfer.mode == NATIVE_XFER_DRIVE) {
         if (nativeXfer.width != 0u) {
-            od_log_info("EPD refresh: drive, waveform %u, rect %u,%u %ux%u",
-                        (unsigned)nativeXfer.waveform, nativeXfer.x, nativeXfer.y,
-                        nativeXfer.width, nativeXfer.height);
+            od_log_info("EPD refresh: drive, clear %u, waveform %u, rect %u,%u %ux%u",
+                        (unsigned)nativeXfer.clear, (unsigned)nativeXfer.waveform, nativeXfer.x,
+                        nativeXfer.y, nativeXfer.width, nativeXfer.height);
         } else {
-            od_log_info("EPD refresh: drive, waveform %u", (unsigned)nativeXfer.waveform);
+            od_log_info("EPD refresh: drive, clear %u, waveform %u", (unsigned)nativeXfer.clear,
+                        (unsigned)nativeXfer.waveform);
         }
-        ok = native_drive_refresh(nativeXfer.waveform) && native_wait_refresh(60);
+        ok = native_drive_refresh(nativeXfer.clear, nativeXfer.waveform) &&
+             native_wait_refresh(60);
     } else {
         od_log_info("EPD refresh: %s (mode=%u)", mode == 1u ? "FAST" : "FULL",
                     (unsigned)mode);

@@ -19,6 +19,7 @@ extern "C" {
 #define OD_IT8951_WAVE_A2    6u
 #define OD_IT8951_WAVE_DU4   7u
 #define OD_IT8951_WAVE_MAX   7u
+#define OD_IT8951_WAVE_NONE  0xFFu
 
 /* gray16 is the depth of legacy frames and the boot screen; a drive mode picks its own per
  * stream (od_it8951_stream_begin). */
@@ -51,6 +52,9 @@ bool od_it8951_stream_write(const uint8_t *data, uint32_t len);
 /* Close the frame and refresh the whole panel with this waveform; for an od_it8951_rect_begin
  * stream, refresh the rectangle alone. */
 void od_it8951_refresh(uint8_t waveform);
+/* The same, then the loaded image again with `then` (OD_IT8951_WAVE_NONE: nothing more): INIT
+ * then GC16 clears the glass before drawing the frame. */
+void od_it8951_refresh_then(uint8_t waveform, uint8_t then);
 
 /* The controller's record of what the glass shows (display_it8951.cpp): the differential
  * waveforms draw against it, and it is lost whenever the controller's supply goes off. Which

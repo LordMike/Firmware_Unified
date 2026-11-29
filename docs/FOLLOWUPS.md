@@ -1951,8 +1951,8 @@ writes it back from host data, so the host must be able to send the frame the gl
   (`shared/core/od_drive_rect.h`, `#ifndef` fallbacks). Still to do:
   - `../OpenDisplay_org/opendisplay-protocol`: canonise RECT, the tail (ext_version 1 with the new
     flags and `rect_align`) and the `0xFE` load-state marker; then sync the headers, drop the
-    fallbacks, and give BG22's handler an explicit `UNSUPPORTED` for RECT in the same commit
-    (its reserved-bit mask would otherwise accept bit4);
+    fallbacks (BG22's handler takes RECT too, by the same `OD_DRIVE_FLAG_RESERVED_NO_RECT` mask),
+    and the native `lut_slot[1]` clear waveform;
   - py: `show(region=...)` on top of `drive_write(rect=...)` (diff, pad to `rect_align`, crop,
     old + new planes for a FAST sequence mode, fallback FAST → AREA → full), a capability check
     before sending RECT, and the canonical tail fields in `drive_ext.py`;

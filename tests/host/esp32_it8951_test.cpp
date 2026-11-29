@@ -596,6 +596,46 @@ static void test_state_validity(void)
     fake_it8951_disable();
 }
 
+/* INIT then GC16: two refreshes of the one loaded frame, whole panel or rectangle. */
+static void test_refresh_then(void)
+{
+    for (unsigned g = 0; g < 2u; g++) {
+        const bool gray16 = g == 1u;
+        unsigned before;
+        size_t n;
+        size_t rn = 0u;
+
+        model(gray16, 8u);
+        pic_random(!gray16);
+        n = pic_pack(gray16, g_data);
+
+        before = fake_it8951_refreshes;
+        CHECK(od_it8951_stream_begin(gray16) && od_it8951_stream_write(g_data, (uint32_t)n));
+        od_it8951_refresh_then(OD_IT8951_WAVE_INIT, OD_IT8951_WAVE_GC16);
+        CHECK(od_it8951_wait_refresh(30));
+        CHECK(fake_it8951_refreshes == before + 2u);
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_GC16);
+        CHECK(glass_is_pic(true) && od_it8951_state_valid());
+
+        pic_rect(8u, 1u, 8u, 2u, !gray16);
+        if (gray16) {
+            pack_rect16(8u, 1u, 8u, 2u, g_data, &rn);
+        } else {
+            pack_rect(8u, 1u, 8u, 2u, g_data, &rn);
+        }
+        before = fake_it8951_refreshes;
+        CHECK(od_it8951_rect_begin(8u, 1u, 8u, 2u, gray16, false));
+        CHECK(od_it8951_stream_write(g_data, (uint32_t)rn));
+        od_it8951_refresh_then(OD_IT8951_WAVE_INIT, OD_IT8951_WAVE_GC16);
+        CHECK(od_it8951_wait_refresh(30));
+        CHECK(fake_it8951_refreshes == before + 2u);
+        CHECK(fake_esp32_last_dpy_mode() == (int)OD_IT8951_WAVE_GC16);
+        CHECK(glass_is_pic(true) && fake_it8951_ghosts == 0u);
+        CHECK(fake_it8951_oob == 0u && fake_esp32_guards_intact());
+        power_cycle();
+    }
+}
+
 int main(void)
 {
     test_depth_per_stream();
@@ -610,6 +650,7 @@ int main(void)
     test_load_state();
     test_partial();
     test_rect();
+    test_refresh_then();
     test_state_validity();
     printf("esp32_it8951: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;

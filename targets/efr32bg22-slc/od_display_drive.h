@@ -11,18 +11,22 @@
 #ifndef OD_DISPLAY_DRIVE_H
 #define OD_DISPLAY_DRIVE_H
 
+#include "od_drive_rect.h"
+
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Begin a mode-named full-frame write.
+/* Begin a mode-named write of the whole panel or, under RECT, a rectangle of it.
  *
  * mode         index into the config's drive modes (0xAE packets)
  * refresh      accepted at START; the mode already names the waveform
  * flags        DRIVE_WRITE_FLAG_* -- COMPRESSED, and PIPELINED which this target lacks
- * payload/len  the tail after the 5-byte header; the first bytes of the stream
+ * payload/len  the tail after the 5-byte header, old_etag and rectangle; the first bytes of
+ *              the stream
+ * rect         RECT's rectangle, or NULL for the whole panel
  * passes_out   how many frames the device now expects, from the config
  * mode_out     the mode ACTUALLY selected
  * temp_out     device temperature estimate, int8 degC, 0x7F = unknown
@@ -31,8 +35,8 @@ extern "C" {
  */
 int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8_t flags,
                                  const uint8_t *payload, uint16_t payload_len,
-                                 uint8_t *passes_out, uint8_t *mode_out,
-                                 int8_t *temp_out);
+                                 const od_drive_rect_t *rect, uint8_t *passes_out,
+                                 uint8_t *mode_out, int8_t *temp_out);
 
 #ifdef __cplusplus
 }

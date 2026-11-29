@@ -16,7 +16,7 @@ the config; a panel gains partials by editing `panels.yaml`, nothing else.
   `0x20 partial_update_support` and MONO-only `partial_supported` (`od_color.c`).
 - `0x0085`: whole frames at the mode's scheme. ETAG claim optional.
 - Sequences: `WINDOW` builds window/counter commands from the rectangle (or the whole panel),
-  `FILL` writes a constant plane. Compiled out on BG22 (`OD_EPD_WITH_WINDOW=0`).
+  `FILL` writes a constant plane. On every target but Telink (`OD_EPD_WITH_WINDOW=0`).
 - Colour panels: a mode's `hold_mask` (0xAE tail) plus the ETAG prior already drives only
   changed pixels, with whole frames on the wire (py `panels/prior.py`).
 
@@ -60,8 +60,8 @@ scheme whitelist's partial assumptions, and (later) the `"partial"`-by-name look
 - Size: `geometry(mode_scheme, w, h).total_bytes × passes`, ×2 (old first) for a FAST sequence mode.
 - Every pass uses the same window. Set after mode selection, before `check_pass`/`begin_pass`
   (incl. deferred INLINE_LUT begin).
-- BG22 refuses `RECT` `UNSUPPORTED` explicitly, never by mask: when the header's
-  `DRIVE_WRITE_FLAG_RESERVED` shrinks to 0xE0 at sync, both handlers would otherwise accept it.
+- BG22 takes `RECT` in its own handler (+1 KB flash, no RAM); a target without `WINDOW` refuses
+  it `UNSUPPORTED` explicitly, never by mask.
 - Hosts gate on the mode flags plus the capability tail, not on `proto_minor` alone.
 
 Until the canonical protocol (`../OpenDisplay_org/opendisplay-protocol`) carries these, the
@@ -82,8 +82,7 @@ firmware defines `DRIVE_WRITE_FLAG_RECT`, the flag bits and `rect_align` locally
 
 ## Colour (Spectra 6, BWRY)
 
-Deferred. `hold_mask` already drives only changed pixels; `RECT` adds link-time savings only, and
-`WINDOW` is not available on BG22. Revisit after mono/BWR, on the colour-lab units with Jonas's
+Deferred. `hold_mask` already drives only changed pixels; `RECT` adds link-time savings only. Revisit after mono/BWR, on the colour-lab units with Jonas's
 go-ahead.
 
 ## py

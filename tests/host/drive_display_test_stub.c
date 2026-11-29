@@ -14,6 +14,7 @@
 #include "od_caps.h"
 
 #include "od_color.h"
+#include "od_drive_rect.h"
 #include "opendisplay_protocol.h"
 
 #include <stdbool.h>
@@ -32,10 +33,13 @@ static bool s_started;
 
 /* Visible so a test can assert the handler reported what the mode declared. */
 uint8_t od_test_drive_last_mode;
+/* The rectangle the wire half handed over, and whether it handed one. */
+bool od_test_drive_has_rect;
+od_drive_rect_t od_test_drive_rect;
 
 int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8_t flags,
                                  const uint8_t *payload, uint16_t payload_len,
-                                 uint8_t *passes_out, uint8_t *mode_out,
+                                 const od_drive_rect_t *rect, uint8_t *passes_out, uint8_t *mode_out,
                                  int8_t *temp_out)
 {
     (void)refresh;
@@ -50,6 +54,10 @@ int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8_t flags,
 
     s_started = true;
     od_test_drive_last_mode = mode;
+    od_test_drive_has_rect = rect != NULL;
+    if (rect != NULL) {
+        od_test_drive_rect = *rect;
+    }
     if (passes_out != NULL) {
         *passes_out = STUB_PASSES;
     }

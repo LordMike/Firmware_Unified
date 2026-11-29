@@ -106,7 +106,7 @@ bool od_drive_app_panel_busy(void) { return g_panel_busy; }
 /* A built-in controller (0xB3): it draws MONO and GRAY16 with waveforms 0..7. */
 static bool g_native;
 static unsigned g_native_adopts;
-static uint8_t g_native_scheme = 0xEEu, g_native_wave = 0xEEu;
+static uint8_t g_native_scheme = 0xEEu, g_native_wave = 0xEEu, g_native_clear = 0xEEu;
 static uint32_t g_native_bytes;
 bool od_drive_app_native(void) { return g_native; }
 bool od_drive_app_native_accepts(uint8_t scheme, uint8_t waveform)
@@ -131,12 +131,13 @@ bool od_drive_app_native_ready(uint8_t *waveform, bool needs_record, bool prior_
 }
 static bool g_native_has_rect;
 static od_drive_rect_t g_native_rect;
-bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t waveform,
-                               const od_drive_rect_t *rect)
+bool od_drive_app_native_adopt(const od_color_geometry_t *frame, uint8_t scheme, uint8_t clear,
+                               uint8_t waveform, const od_drive_rect_t *rect)
 {
     g_native_adopts++;
     g_native_scheme = scheme;
     g_native_wave = waveform;
+    g_native_clear = clear;
     g_native_bytes = frame->total_bytes;
     g_native_has_rect = rect != NULL;
     if (rect != NULL) {
@@ -975,28 +976,32 @@ static void test_start_rect(void)
  * lut_slot[0] is the waveform. 0 "gc16" (inherit, wave 2, AREA), 1 "gray" (GRAY16, wave 3,
  * FAST, align 2), 2 "warm" (wave 1, [25..30] SUBSTITUTE, FAST), 3 "seq" (carries a sequence),
  * 4 "bwr" (BWR), 5 "wave9" (waveform 9), 6 "du" (wave 1, FAST), 7 "load" (load-state),
- * 8 "notail" (wave 1, no tail: needs no record). */
+ * 8 "notail" (wave 1, no tail: needs no record), 9 "clean" (wave 2 after clear 0, AREA),
+ * 10 "clearload" (clear load-state), 11 "loadclear" (load-state after clear 2). */
 static void store_native_cfg(void)
 {
     const struct { const char *name; uint8_t scheme, wave; int8_t lo, hi; uint8_t pol; uint8_t seq;
-                   uint8_t flags, align; }
+                   uint8_t flags, align, clear; }
     m[] = {
-        { "gc16", 0xFFu, 2u, 0, 0, 0, 0u, AREA, 0u },
-        { "gray", OD_COLOR_SCHEME_GRAY16, 3u, 0, 0, 0, 0u, FAST, 2u },
-        { "warm", 0xFFu, 1u, 25, 30, OD_DRIVE_TEMP_SUBSTITUTE, 0u, FAST, 0u },
-        { "seq", 0xFFu, 1u, 0, 0, 0, 3u, 0xFFu, 0u },
-        { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u, 0xFFu, 0u },
-        { "wave9", 0xFFu, 9u, 0, 0, 0, 0u, 0xFFu, 0u },
-        { "du", 0xFFu, 1u, 0, 0, 0, 0u, FAST, 0u },
-        { "load", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u, 0xFFu, 0u },
-        { "notail", 0xFFu, 1u, 0, 0, 0, 0u, 0xFFu, 0u },
+        { "gc16", 0xFFu, 2u, 0, 0, 0, 0u, AREA, 0u, 0xFFu },
+        { "gray", OD_COLOR_SCHEME_GRAY16, 3u, 0, 0, 0, 0u, FAST, 2u, 0xFFu },
+        { "warm", 0xFFu, 1u, 25, 30, OD_DRIVE_TEMP_SUBSTITUTE, 0u, FAST, 0u, 0xFFu },
+        { "seq", 0xFFu, 1u, 0, 0, 0, 3u, 0xFFu, 0u, 0xFFu },
+        { "bwr", OD_COLOR_SCHEME_BWR, 1u, 0, 0, 0, 0u, 0xFFu, 0u, 0xFFu },
+        { "wave9", 0xFFu, 9u, 0, 0, 0, 0u, 0xFFu, 0u, 0xFFu },
+        { "du", 0xFFu, 1u, 0, 0, 0, 0u, FAST, 0u, 0xFFu },
+        { "load", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u, 0xFFu, 0u, 0xFFu },
+        { "notail", 0xFFu, 1u, 0, 0, 0, 0u, 0xFFu, 0u, 0xFFu },
+        { "clean", 0xFFu, 2u, 0, 0, 0, 0u, AREA, 0u, 0u },
+        { "clearload", 0xFFu, 2u, 0, 0, 0, 0u, 0xFFu, 0u, OD_DRIVE_NATIVE_LOAD_STATE },
+        { "loadclear", 0xFFu, OD_DRIVE_NATIVE_LOAD_STATE, 0, 0, 0, 0u, 0xFFu, 0u, 2u },
     };
     fx_cfg_t c;
 
     g_disp = fx_display(0u, 16u, 4u, 0u);
     fx_cfg_begin(&c, 1u);
     fx_cfg_legacy_head(&c, &g_disp);
-    for (uint8_t i = 0; i < 9u; i++) {
+    for (uint8_t i = 0; i < (uint8_t)(sizeof m / sizeof m[0]); i++) {
         uint16_t n = (uint16_t)(37u + m[i].seq);
 
         memset(g_b, 0, 64u);
@@ -1009,6 +1014,7 @@ static void store_native_cfg(void)
         g_b[18] = m[i].pol;
         memset(&g_b[19], 0xFF, 8u);
         g_b[19] = m[i].wave;
+        g_b[20] = m[i].clear;
         g_b[35] = m[i].seq;
         n = (uint16_t)(n + put_tail(&g_b[n], m[i].flags, m[i].align));
         fx_cfg_ext(&c, OD_PKT_DISPLAY_MODE, g_b, n);
@@ -1183,6 +1189,25 @@ static void test_native(void)
         n = rect_start(r, 1u, RECT_CLAIM, 0x11223344u, 1u, 0u, 6u, 1u);
         g_displayed_etag = 0x11223344u;
         CHECK(start(r, n) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_BAD_ARGS, 1u)));
+    }
+    CASE("native: lut_slot[1] is drawn before lut_slot[0]; none is 0xFF; load-state never pairs");
+    {
+        uint8_t b[5] = { 0, 0, 0, 0, 0 };
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 2u && g_native_clear == 0xFFu);
+        b[0] = 9u;
+        CHECK(start(b, 5u) == OD_CMD_OK && g_native_wave == 2u && g_native_clear == 0u);
+        b[0] = 10u;
+        CHECK(start(b, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 10u)));
+        b[0] = 11u;
+        CHECK(start(b, 5u) == OD_CMD_NACK && reply_is(NACK(OD_ERR_DRIVE_SEQ_UNSUPPORTED, 11u)));
+    }
+    CASE("native rect: a two-waveform mode draws both on the rectangle");
+    {
+        uint8_t r[24];
+        const size_t n = rect_start(r, 9u, RECT_CLAIM, 0x11223344u, 8u, 1u, 8u, 2u);
+        g_displayed_etag = 0x11223344u;
+        CHECK(start(r, n) == OD_CMD_OK && g_native_wave == 2u && g_native_clear == 0u &&
+              g_native_has_rect);
     }
     g_state_valid = true;
     od_drive_app_abort();

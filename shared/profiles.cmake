@@ -41,9 +41,9 @@ set(OD_PROFILE_SILABS
     OD_CAP_SPI_RAW=1
     # CMD_READ_IDENT: plaintext identity from DisplayConfig 0x20, pre-gate. Silabs-first.
     OD_CAP_READ_IDENT=1
-    # od_epd's WINDOW/FILL escapes (partial update) cost flash this part does not have, and it
-    # has no partial transfer to use them; a sequence carrying them is refused SEQ_UNSUPPORTED.
-    OD_EPD_WITH_WINDOW=0
+    # od_epd's WINDOW/FILL escapes, for CMD_DRIVE_WRITE_START RECT (about 450 B of flash, no
+    # RAM). There is still no 0x0076 partial transfer on this part.
+    OD_EPD_WITH_WINDOW=1
     # No inflated-waveform cache (2 x 1 KB + the inflater's trees): a deflated 0xAF slot reads
     # as absent and CMD_DRIVE_WRITE_START INLINE_LUT is refused UNSUPPORTED. Stored plain slots
     # up to 1024 B still stream from NVM3.

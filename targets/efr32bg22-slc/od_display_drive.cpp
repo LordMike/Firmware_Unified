@@ -17,6 +17,7 @@
 
 #include "od_caps.h"
 #include "od_color.h"
+#include "od_drive_rect.h"
 #include "od_epd.h"
 #include "od_epd_shim.h"
 #include "od_xfer.h"
@@ -56,12 +57,13 @@ static bool mode_temp_ok(const od_epd_shim_mode_t &m, int8_t t)
 
 extern "C" int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8_t flags,
                                             const uint8_t *payload, uint16_t payload_len,
-                                            uint8_t *passes_out, uint8_t *mode_out,
-                                            int8_t *temp_out)
+                                            const od_drive_rect_t *rect, uint8_t *passes_out,
+                                            uint8_t *mode_out, int8_t *temp_out)
 {
     const struct DisplayConfig *d = opendisplay_display_config();
     od_epd_shim_mode_t hdr;
     od_color_geometry_t geom;
+    uint8_t scheme;
     int8_t temp_c;
 
     /* PIPELINED is a Firmware-target feature and this target has no windowed path, so it is
@@ -113,7 +115,9 @@ extern "C" int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8
         /* SUBSTITUTE falls back to mode 0, the panel's default full refresh, and only when
          * mode 0's own window covers the reading. */
         if (hdr.temp_policy == OD_DRIVE_TEMP_SUBSTITUTE) {
-            if (mode == 0u || !od_epd_shim_reselect(0u, &hdr) || !mode_temp_ok(hdr, temp_c)) {
+            /* A rectangle is drawn against the glass as the host knows it; mode 0 would not
+             * honour that, so RECT refuses instead. */
+            if (rect != nullptr || mode == 0u || !od_epd_shim_reselect(0u, &hdr) || !mode_temp_ok(hdr, temp_c)) {
                 OD_DIAG("[OD] drive: mode 0 does not cover %d C\r\n", (int)temp_c);
                 opendisplay_display_power(false);
                 return -OD_ERR_DRIVE_TEMP_RANGE;
@@ -128,7 +132,24 @@ extern "C" int od_display_drive_write_start(uint8_t mode, uint8_t refresh, uint8
     /* The frame geometry is the MODE's scheme when it declares one (BWRY16 for a 16-colour
      * mode), else the panel's. Both pack identically, so this decides nothing about bytes -- it
      * exists so a mode can describe what it renders without restating the panel. */
-    if (od_color_display_geometry(d, hdr.color_scheme == 0xFFu ? d->color_scheme : hdr.color_scheme, &geom) != OD_COLOR_OK) {
+    scheme = hdr.color_scheme == 0xFFu ? d->color_scheme : hdr.color_scheme;
+    if (rect != nullptr) {
+        /* The mode's 0xAE tail says whether it takes a rectangle, and whether it streams the old
+         * plane first (FAST). The window goes in after selection, which resets it, and before
+         * the pass, whose check refuses a sequence with no WINDOW step. */
+        const od_drive_mode_ext_t x = od_drive_mode_ext(d->instance_number, mode);
+        const bool fast = (x.flags & OD_DRIVE_MODE_FLAG_FAST) != 0u;
+        uint8_t err = (fast && hdr.passes != 1u) ? (uint8_t)OD_ERR_DRIVE_UNSUPPORTED : 0u;
+
+        if (err == 0u) {
+            err = od_drive_rect_geometry(d, scheme, rect, &x, fast, &geom);
+        }
+        if (err != 0u) {
+            opendisplay_display_power(false);
+            return -(int)err;
+        }
+        od_epd_shim_set_window(rect->x, rect->y, rect->w, rect->h);
+    } else if (od_color_display_geometry(d, scheme, &geom) != OD_COLOR_OK) {
         opendisplay_display_power(false);
         return -OD_ERR_DRIVE_NO_CONFIG;
     }
