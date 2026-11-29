@@ -166,7 +166,7 @@ changed field bumps `schema_version`.
   }],
   "power": [{"id": "usb", "index": 1, "name": "USB Power",
              "fields": {"power_option": {}}, "body_hex": "…"}],
-  "combinations": 562                // compatible board x display pairs
+  "combinations": 840                // compatible board x display pairs
 }
 ```
 

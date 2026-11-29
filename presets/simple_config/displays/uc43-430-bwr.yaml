@@ -1,6 +1,6 @@
 index: 30
 name: "UC variant 4.3\" 152×522 B/W/R"
-connector_pins: [124]
+connector_pins: [24]
 panel_ic_type_2x: 1026
 drive: "0xE01B"
 display:

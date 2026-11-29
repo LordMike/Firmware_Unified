@@ -1,6 +1,6 @@
 index: 51
 name: "2.2\" 160×296 B/W/R (EL022H3WRA)"
-connector_pins: [124]
+connector_pins: [24]
 drive: "0xE101"
 display:
   pixel_width: 160

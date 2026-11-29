@@ -1,7 +1,7 @@
 index: 14
 name: "M3 NRF52811"
 target: "nrf52811"
-connector_pins: [124]
+connector_pins: [24]
 supports_encryption: false
 install:
   firmwareLetter: "N"

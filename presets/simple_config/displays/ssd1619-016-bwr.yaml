@@ -1,6 +1,6 @@
 index: 26
 name: "SSD1619 1.6\" 200×200 B/W/R"
-connector_pins: [124]
+connector_pins: [24]
 panel_ic_type_2x: 1018
 drive: "0xE013"
 display:
