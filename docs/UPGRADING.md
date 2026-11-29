@@ -29,6 +29,24 @@ code under development versions (`9.9.x`, `f012ca3`).
 3. **Old updaters will not offer 3.0.** It is published under different names in a different
    repository on purpose, so they cannot move a device by accident.
 
+## Installing without a browser
+
+Every install the website toolbox does can be done from a terminal with the release assets
+(`manifest.json` lists them per board, [RELEASE_ARTEFACTS.md](RELEASE_ARTEFACTS.md) § 3 names
+the board tags). The steps per target are in the sections below; the commands in short:
+
+| Target | Fresh install over USB | Tool |
+|---|---|---|
+| ESP32 | `python -m esptool --chip <chip> erase_flash`, then `python -m esptool --chip <chip> write_flash 0x0 opendisplay-<board>-merged.bin` | [esptool](https://github.com/espressif/esptool) (`pip install esptool`) |
+| nRF52840 | `adafruit-nrfutil dfu serial --package opendisplay-xiao_nrf52840-usb-1-sd-erase.zip -p <port> -b 115200 --singlebank`, then the same with `-usb-2-install.zip` | `pip install adafruit-nrfutil` |
+| nRF54L15 / LM20A | `opendisplay-<board>-merged.hex` over SWD, e.g. `nrfutil device program --firmware opendisplay-<board>-merged.hex` | nrfutil, or any SWD probe |
+| BG22 | `commander flash opendisplay-bg22-bootloader.s37`, then `commander flash opendisplay-bg22-app.s37` (virgin part) | Simplicity Commander + SWD |
+
+`<chip>` is `esp32s3`, `esp32c3`, `esp32c6` or `esp32`, the `chip` column of RELEASE_ARTEFACTS.md § 3. On ESP32 the erase also
+removes the config and the key; configure the device again afterwards. To update an ESP32 that
+already runs 3.x and keep its config, write the four update parts at their offsets instead
+(§ 4.1 of RELEASE_ARTEFACTS.md) or use BLE OTA.
+
 ## Image trust: how a bad update undoes itself
 
 Every 3.0 target applies one rule (`shared/core/od_health.h`): **an image is trusted only after a

@@ -67,6 +67,10 @@
  *            new version heading on each bump -- see AGENT INSTRUCTIONS below)
  * --------------------------------------------------------------------------
  *   Unreleased (since 2.8)
+ *     - SystemConfig.reserved[0..8] become sleep_hold_pins[8] and
+ *       sleep_hold_high (canonical 2.11, opendisplay-protocol#25): GPIOs held
+ *       at a fixed level through deep sleep and released at boot; 0 or 0xFF =
+ *       unused entry. SystemConfig stays 22 bytes.
  *     - Add each payload-layout change here as it lands. On the next version bump,
  *       move these under a new "MAJOR.MINOR (YYYY-MM-DD)" heading.
  *
@@ -602,7 +606,9 @@ struct SystemConfig {
     uint8_t  communication_modes; /**< @bits CommunicationModes @doc "supported transfer modes (bitfield)." */
     uint8_t  device_flags;        /**< @bits DeviceFlags @doc "misc device / power-latch flags (bitfield)." */
     uint8_t  pwr_pin;             /**< @doc "primary power-management pin; 0xFF = not present." @default 0xFF */
-    uint8_t  reserved[15];        /**< @reserved @doc "future use; must be 0." */
+    uint8_t  sleep_hold_pins[8];  /**< @doc "GPIOs driven and held at a fixed level through deep sleep and released at boot (enable lines of unused or switched-off parts); 0 or 0xFF = unused entry." @since 2.11 */
+    uint8_t  sleep_hold_high;     /**< @doc "bit i set: sleep_hold_pins[i] is held HIGH; clear: held LOW." @since 2.11 */
+    uint8_t  reserved[6];         /**< @reserved @doc "future use; must be 0." */
     uint8_t  pwr_pin_2;           /**< @doc "aux enable / battery-latch hold / pwr_latch_dff D input; 0 or 0xFF = firmware default." */
     uint8_t  pwr_pin_3;           /**< @doc "aux enable / battery-latch shutdown button / pwr_latch_dff CP clock; 0 or 0xFF = none/default." */
 } __attribute__((packed));

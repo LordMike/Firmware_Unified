@@ -7,7 +7,7 @@
   "drive_presets_json_sha256": "563e3987fa138e2b1f81ec25ed6f05fdea8fe2781d3e45ac3c3cdb4f0c117c1a",
   "drive_presets_nrf52811_json_sha256": "f66ffa3638617cfb461013063557512eea951568acb73eb1e0a21ae9933ce49b",
   "panels_yaml_sha256": "22d94c6d8497f60d511fddb6a459ba8a68001e8e24d4d9ae847d3c856f5bde62",
-  "structs_h_sha256": "dc99b42ddf884a1f21b69e05e6b78c3d878b19e835fa770f3ef3462a98d17d6d"
+  "structs_h_sha256": "069288a863b41242199c37301f00480ccff218900f4f67c35b0f47dad33e3c4d"
  },
  "targets": {
   "esp32": {
@@ -931,7 +931,14 @@
      "device_flags": 0,
      "pwr_pin": 255,
      "pwr_pin_2": 0,
-     "pwr_pin_3": 0
+     "pwr_pin_3": 0,
+     "sleep_hold_pins": [
+      39,
+      38,
+      11,
+      21
+     ],
+     "sleep_hold_high": 0
     },
     "manufacturer_data": {
      "manufacturer_id": 1,
@@ -1037,7 +1044,7 @@
    "packets": [
     {
      "id": 1,
-     "body_hex": "02000100ff0000000000000000000000000000000000"
+     "body_hex": "02000100ff27260b1500000000000000000000000000"
     },
     {
      "id": 2,

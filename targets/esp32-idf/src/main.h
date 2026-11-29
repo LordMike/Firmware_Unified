@@ -135,6 +135,8 @@ void xiaoinit();
 void ws_pp_init();
 void nm420_init();
 void nm420HoldForSleep();
+void sleepHoldBoot();
+void sleepHoldForSleep();
 void fullSetupAfterConnection();
 // force: sleep even with a client connected (explicit host request 0x0053).
 // overrideSleepSeconds: nonzero replaces deep_sleep_time_seconds for this one

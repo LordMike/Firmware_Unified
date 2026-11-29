@@ -195,7 +195,8 @@ Release mechanics:
 
 - the artefact contract is [docs/RELEASE_ARTEFACTS.md](docs/RELEASE_ARTEFACTS.md);
 - the go/no-go list is [docs/RELEASE_CHECKLIST_3.0.md](docs/RELEASE_CHECKLIST_3.0.md);
-- the per-target steps are [docs/UPGRADING.md](docs/UPGRADING.md).
+- the per-target steps are [docs/UPGRADING.md](docs/UPGRADING.md), including installing
+  without a browser (esptool, adafruit-nrfutil, SWD).
 
 A tag builds every target with that version stamped in and creates a **draft** release; a
 maintainer publishes it. 3.x is published only from this repository, under names no 2.x
