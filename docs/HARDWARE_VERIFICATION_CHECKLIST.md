@@ -1598,6 +1598,12 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
       buffer read back as sent, GC16 ran its usual 575 ms, no timeout. Waiting for HRDY plus 50 ms
       before the first DPY_AREA (`DPY_SETTLE_MS`): 3 runs, every frame clean by eye (one of them
       only the last frame watched). Intermittent by nature: watch for it on other IT8951 boards.
+- [x] **Tail layout with `rect_align` at byte [6]** (2026-11-29). Image from `64bcb8f` over BLE
+      SMP (UPDATED). The stored 13-mode config was rewritten with only the 11 mode tails changed
+      (`held_k_code` 0xFF at [5], `rect_align` at [6]), read back identical; backup
+      `od505cd8_backup/config_before_tails.bin`. `gray16` full frame (7.0 s), then a `gray16`
+      rectangle at x 402, w 602 ACKed (4.6 s; refused under the default alignment of 8), and x 401
+      refused `BAD_ARGS`. Glass not checked by eye.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
