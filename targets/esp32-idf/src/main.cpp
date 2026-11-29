@@ -1187,7 +1187,11 @@ void fullSetupAfterConnection() {
     od_log_info("=== Full setup completed ===");
 }
 
-void enterDeepSleep(bool force, uint16_t overrideSleepSeconds) {
+uint32_t deepSleepRtcCycle(void) { return deep_sleep_rtc_cycle_s; }
+void deepSleepSetRtcCycle(uint32_t seconds) { deep_sleep_rtc_cycle_s = seconds; }
+void deepSleepClearRtcCycle(void) { deep_sleep_rtc_cycle_s = 0; }
+
+void enterDeepSleep(bool force, uint32_t overrideSleepSeconds) {
     if (globalConfig.power_option.power_mode != 1) {
         od_log_debug("Skipping deep sleep - not battery powered (power_mode: %u)", globalConfig.power_option.power_mode);
         return;
@@ -1285,8 +1289,11 @@ void enterDeepSleep(bool force, uint16_t overrideSleepSeconds) {
     od_hal_delay_ms(100);
     // Host override (0x0053 payload) applies to this one cycle only: it is a
     // parameter, never stored, so an aborted or later sleep reverts to config.
-    uint16_t sleepSeconds = overrideSleepSeconds ? overrideSleepSeconds
-                                                 : globalConfig.power_option.deep_sleep_time_seconds;
+    // The cycle in force is an RTC-held one (extended 0x0053 without PERSIST) when set,
+    // otherwise the stored interval.
+    const uint32_t cycleSeconds = deep_sleep_rtc_cycle_s ? deep_sleep_rtc_cycle_s
+                                                         : globalConfig.power_option.deep_sleep_time_seconds;
+    uint32_t sleepSeconds = overrideSleepSeconds ? overrideSleepSeconds : cycleSeconds;
     uint64_t sleep_timeout_us = (uint64_t)sleepSeconds * 1000000ULL;
     esp_sleep_enable_timer_wakeup(sleep_timeout_us);
     // After the timer arm, before powerLatchHoldForSleep(): the latch-hold
@@ -1298,8 +1305,9 @@ void enterDeepSleep(bool force, uint16_t overrideSleepSeconds) {
     // rail stays held and this is a plain timer deep sleep. The ESP32 timer
     // above stays armed either way: it is what wakes a USB-powered board.
     const bool rtcPowerOff = rtcArmWake(sleepSeconds);
-    od_log_info("Entering deep sleep for %u seconds%s%s", sleepSeconds,
-                overrideSleepSeconds ? " (host override, one cycle)" : " (config)",
+    od_log_info("Entering deep sleep for %u seconds%s%s", (unsigned)sleepSeconds,
+                overrideSleepSeconds ? " (host override, one cycle)"
+                                     : (deep_sleep_rtc_cycle_s ? " (host cycle, RTC)" : " (config)"),
                 rtcPowerOff ? ", RTC power-off" : "");
     logHeapUsage("(pre-sleep)");
     od_log_flush(); // drain UART/Serial prior to deep sleep

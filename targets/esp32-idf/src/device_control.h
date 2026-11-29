@@ -31,6 +31,12 @@ od_cmd_result_t handleLedStop(const od_cmd_ctx_t *ctx, uint8_t* data, uint16_t l
 void ledStopForSleep(void);
 void enterDFUMode();
 od_cmd_result_t handleDeepSleepCommand(const od_cmd_ctx_t *ctx, const uint8_t* payload, uint16_t payloadLen);
+// Deep-sleep cycle set by an extended 0x0053 without PERSIST. Held in RTC memory (main.cpp):
+// survives deep sleep, gone on reset or RTC power-off. 0 = none; the stored
+// deep_sleep_time_seconds is then the cycle.
+uint32_t deepSleepRtcCycle(void);
+void deepSleepSetRtcCycle(uint32_t seconds);
+void deepSleepClearRtcCycle(void);
 od_cmd_result_t handlePowerOffCommand(const od_cmd_ctx_t *ctx, const uint8_t* payload, uint16_t payloadLen);
 
 #endif

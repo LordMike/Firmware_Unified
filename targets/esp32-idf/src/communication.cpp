@@ -180,6 +180,8 @@ void serviceBleAuthAbuseDisconnect(void) {
 }
 
 static void reloadConfigAfterSave(void) {
+    // A config write is newer than any host-set RTC cycle: its stored interval applies again.
+    deepSleepClearRtcCycle();
     if (!loadGlobalConfig()) {
         od_log_warn("Config was saved but reload from storage failed (see errors above). "
                     "Reboot may be required.");

@@ -17,5 +17,6 @@ bool rtcConsumeWake(void);
 
 /* Arm a wake `seconds` from now: <= 255 s a 1 Hz countdown, <= 255 min a 1/60 Hz countdown
  * (rounded up), longer a minute+hour alarm within the next 24 h. Returns false when no RTC wake
- * is configured or the I2C writes fail; the caller then keeps the rail held. */
+ * is configured, `seconds` is past 24 h, or the I2C writes fail; the caller then keeps the rail
+ * held. */
 bool rtcArmWake(uint32_t seconds);

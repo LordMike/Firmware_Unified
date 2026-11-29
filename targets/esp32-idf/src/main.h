@@ -139,7 +139,7 @@ void fullSetupAfterConnection();
 // force: sleep even with a client connected (explicit host request 0x0053).
 // overrideSleepSeconds: nonzero replaces deep_sleep_time_seconds for this one
 // sleep cycle (0x0053 duration payload); never changes sleep eligibility.
-void enterDeepSleep(bool force = false, uint16_t overrideSleepSeconds = 0);
+void enterDeepSleep(bool force = false, uint32_t overrideSleepSeconds = 0);
 extern bool advertising_timeout_active;
 extern uint32_t advertising_start_time;
 void getChipIdHex(char* out, size_t out_size);   // see encryption.h for the contract
@@ -197,6 +197,8 @@ RTC_DATA_ATTR uint32_t displayed_etag = 0;
 // RTC memory variables for deep sleep state tracking
 RTC_DATA_ATTR bool woke_from_deep_sleep = false;
 RTC_DATA_ATTR uint32_t deep_sleep_count = 0;
+// Extended 0x0053 cycle without PERSIST (deepSleepRtcCycle()); 0 = use the stored interval.
+RTC_DATA_ATTR uint32_t deep_sleep_rtc_cycle_s = 0;
 
 // Advertising timeout state variables
 bool advertising_timeout_active = false;
