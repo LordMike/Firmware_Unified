@@ -1555,8 +1555,12 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
         loaded (20.8 s), retry 1.3 s;
       - `full` (AREA, GC16) rectangle (200,960) 400x320: no ask, 4.5 s.
 - [ ] Rectangles on a warm controller (no ask), and A2/DU4/GLR16/GLD16 rectangles.
-- [ ] Mode 0 `full` as INIT then GC16 (`lut_slot[1]` drawn first), whole frame and rectangle;
-      the old single GC16 is now mode 1 `gc16`, and the load modes moved to 11/12.
+- [x] **Mode 0 `full` as INIT then GC16** (`lut_slot[1]` drawn first) (2026-11-29). Product
+      image from `6c21727`, config written from the generated preset (13 modes, mode 1 `gc16` the
+      single GC16, load modes 11/12), cold controller. Clean by eye:
+      - `full` whole frame, twice: the glass flashed, then the frame drew; 14.7 s each;
+      - `gc16` whole frame without the flash, 13.8 s;
+      - `full` rectangle (400,300) 600x400: log `clear 0, waveform 2`, 8.0 s, rest untouched.
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.
