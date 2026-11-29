@@ -1598,6 +1598,31 @@ GRAY16 with nine `0xAE` native modes (seq_len 0; `lut_slot[0]` = waveform).
       buffer read back as sent, GC16 ran its usual 575 ms, no timeout. Waiting for HRDY plus 50 ms
       before the first DPY_AREA (`DPY_SETTLE_MS`): 3 runs, every frame clean by eye (one of them
       only the last frame watched). Intermittent by nature: watch for it on other IT8951 boards.
+- [x] **Tail layout with `rect_align` at byte [6]** (2026-11-29). Image from `64bcb8f` over BLE
+      SMP (UPDATED). The stored 13-mode config was rewritten with only the 11 mode tails changed
+      (`held_k_code` 0xFF at [5], `rect_align` at [6]), read back identical; backup
+      `od505cd8_backup/config_before_tails.bin`. `gray16` full frame (7.0 s), then a `gray16`
+      rectangle at x 402, w 602 ACKed (4.6 s; refused under the default alignment of 8), and x 401
+      refused `BAD_ARGS`. Glass not checked by eye.
+- [x] **Measured grey levels** (2026-11-29, same image and config). i1Pro through the touch layer,
+      `i1pro/20261129_e1003`; record `panels/palettes/gray16_3000_OD505CD8.json`.
+      - GC16, 4x4 chart of codes 0-15: 16 distinct, increasing levels, L* 18.07 to 55.39 absolute
+        (39.4 to 100 relative to the panel's white); the two reads per level agree within 0.3 L*.
+        Tile checks before and after: ratio 0.9998, 0.9999.
+      - DU over a GC16 white, after the ask: black L* 18.08, white L* 54.66. Read after the closing
+        tile check, under the same calibration (13 min old).
+- [x] **The measured levels in the config** (2026-11-29). Eight `0xB0` packets from the
+      generated preset (4-bit codes for `gray16`/`gl16`/`glr16`/`gld16`, 2-bit for
+      `mono`/`du`/`a2`/`init`, measured bit set on this unit) added to the stored config: 855 ->
+      1,495 B, read back identical, every mode still selectable. py's `show()` (fork
+      `local/presets-test`) in `gray16`, Burkes-dithered to the mode's own palette: smooth ramp,
+      16 steps and radial falloff even by eye, 57 s end to end.
+- [ ] **DU4 draws nothing after the ask.** A GC16 white, the ask, `load`, then `du4` with quadrants
+      0/5/10/15: ACKed (2.0 s), glass stayed white (all 8 reads L* 55). `du` on the same path drew.
+      DU4 has never been seen to draw on glass; open until a serial log shows why.
+- [ ] **`full` (INIT then GC16) drew streaky noise on 2 of 3 consecutive frames** of the same chart,
+      with the settle wait in place; `gc16` alone, straight after, was clean. Nothing waits before the
+      GC16 that follows INIT. No serial log (the USB was not connected).
 - [ ] Warm partials (rail held by the keep-alive window).
 - [ ] A2, DU4 and GL16/GLR16/GLD16, cold with restore and warm.
 - [ ] The same layout on another IT8951 (M5Paper ED047TC1) before relying on it.

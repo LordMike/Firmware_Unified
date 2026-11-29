@@ -601,7 +601,7 @@ class NativeControllers(unittest.TestCase):
 
     def test_native_modes(self):
         for key, e in PRESETS["native_controllers"].items():
-            modes = e["packets"][1:]
+            modes = [pk for pk in e["packets"][1:] if pk["id"] == 0xAE]
             self.assertEqual(len(modes), self.MODES.get(e["panel_ic_type"], 0), key)
             names = set()
             for i, pk in enumerate(modes):
@@ -632,6 +632,31 @@ class NativeControllers(unittest.TestCase):
                 # mode 0: INIT then GC16 at 0x20's scheme
                 self.assertEqual((first[14], first[19], first[20]), (0xFF, 2, 0), key)
                 self.assertTrue({"load", "loadbw"} <= names, key)
+            self.check_palettes(key, e["packets"], modes)
+
+    def check_palettes(self, key, packets, modes):
+        """One 0xB0 per mode with its own scheme, after every mode: GRAY16 16 entries of 4-bit
+        codes 0..15, MONO 2 of 2-bit codes 0, 1; not measured on the device's unit; L* rising."""
+        cals = [bytes.fromhex(pk["body_hex"]) for pk in packets if pk["id"] == 0xB0]
+        self.assertEqual([pk["id"] for pk in packets[1 + len(modes):]], [0xB0] * len(cals), key)
+        by_mode = {c[1]: c for c in cals}
+        self.assertEqual(len(by_mode), len(cals), key)
+        for m in modes:
+            b = bytes.fromhex(m["body_hex"])
+            name = b[2:14].rstrip(b"\0").decode()
+            want = b[14] in (0, 6) and b[19] != 0xFE and name != "du4"
+            with self.subTest(key=key, palette=name):
+                self.assertEqual(b[1] in by_mode, want)
+                if not want:
+                    continue
+                c = by_mode[b[1]]
+                n = 16 if b[14] == 6 else 2
+                self.assertEqual(c[:4], bytes([0, b[1], 0x04 if n == 16 else 0x00, n]))
+                self.assertEqual(len(c), 4 + 8 * n)
+                ents = [struct.unpack_from("<Hhhh", c, 4 + 8 * k) for k in range(n)]
+                self.assertEqual([e[0] for e in ents], list(range(n)))
+                self.assertEqual([e[1] for e in ents], sorted(e[1] for e in ents))
+                self.assertEqual(ents[-1][1:], (10000, 0, 0))
 
 
 class Nrf52811Presets(unittest.TestCase):

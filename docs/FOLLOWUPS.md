@@ -1962,6 +1962,16 @@ writes it back from host data, so the host must be able to send the frame the gl
   - AREA/FAST presets for one SSD16xx mono, one BWR and one BWY panel, checked on glass;
   - `write_and_verify` reported False on the E1003 config although every length-prefixed packet
     read back byte for byte; find which field it compares differently.
+- **4-bit `0xB0` codes for 16-gray palettes** (structs 2.10, cal_flags bit2 `CODES_4BIT`, pass p in
+  bits [4p+3:4p]): `panels/tools/pdlib.py` emits them for native modes with their own scheme, from
+  `panels/palettes/gray16_3000_OD505CD8.json`. The device skips `0xB0`, so firmware needs nothing.
+  Still to do:
+  - `../OpenDisplay_org/opendisplay-protocol`: local branch `feat/cal-codes-4bit` (stacked on
+    PR #22's `feat/drive-rect`), not pushed; open its PR, then sync the header;
+  - py: the fork branch `local/presets-test` reads the flag and dithers a single-pass GRAY16/MONO
+    mode to its own `0xB0`, falling back to the panel table; upstream has neither;
+  - DU4 is not measured (see the checklist: it drew nothing after the ask), so `du4` carries no
+    palette.
 - The record's offset (`img_buf - w*h - gap`) and the 1-bit memory mapping were measured on one
   E1003 only. The M5Paper (ED047TC1, unmirrored) is untested: if calibration finds no offset there,
   it degrades to GC16 everywhere, which is safe but slow.
