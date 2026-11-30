@@ -8,12 +8,42 @@ required for now: a version without one is released with notes that say so.
 
 ## [Unreleased]
 
+## [3.3.0]
+
+Simple-config presets published with the firmware, pins held through deep sleep, a deep-sleep
+cycle, compressed drive sequences and IT8951 native drive modes.
+
 ### Breaking changes
 
 - **nRF54 Channel Sounding moves to `device_flags` bit 7** (`OD_DEVICE_FLAG_CHANNEL_SOUNDING`,
   `0x80`, protocol structs 2.7). Bit 5 is `NM420_INIT` only. A config that set bit 5 to enable
   channel sounding (the `Firmware_NRF54` 1.1.x value) leaves it off until the config is written
   again with bit 7.
+
+### Added
+
+- **Simple-config presets** (board, display, power) live in `presets/simple_config/` and are
+  attached to every release as `simple_config_presets.json` (`opendisplay.simple_config_presets`
+  1.0, listed in `manifest.json`). 36 boards, 48 displays, 14 power options; every compatible
+  board x display x power config is parsed by the firmware's own config parser in CI. Board
+  `install` entries name the release board (`install.board`) and point at this repository.
+  New: SOLUM Newton Lite R23-01 (board, BWY display, power), 3 x CR2450 power option, the EE03's
+  onboard SHT40.
+- **Pins held through deep sleep** (structs 2.11): SystemConfig `sleep_hold_pins[8]` and
+  `sleep_hold_high`. ESP32 drives and latches each listed pin before deep sleep and releases it
+  at boot. The reTerminal E1003 preset holds its SD card, microphone and IT8951 rail enables
+  LOW. Nordic and BG22 do not read the field yet.
+- **Deep-sleep cycle**: the extended `CMD_DEEP_SLEEP` form (protocol 2.7) sleeps once for a
+  first interval, then wakes on a cycle; with PERSIST the cycle is written to the stored config.
+  ESP32; BG22 refuses the extended form.
+- **Compressed drive sequences** (structs 2.8): a `display_mode` whose `seq_len` bit 15 is set
+  carries a deflated sequence. ESP32 and Nordic inflate it; BG22 reads such a mode as absent.
+- **IT8951 native drive modes** on the E1003 without a framebuffer, native `0x0076` partials,
+  and drive-mode rectangles (`CMD_DRIVE_WRITE_START` RECT) on every target that can draw a
+  window.
+- E1003 measured grey levels as `0xB0` palettes in its drive preset.
+- `docs/UPGRADING.md` § "Installing without a browser": esptool, adafruit-nrfutil, SWD and
+  Commander commands per target.
 
 ### Changed
 
@@ -23,10 +53,18 @@ required for now: a version without one is released with notes that say so.
   read exactly as before, with one warning in the log. All ESP32 board presets with a sense
   pin now ship 2000. A config written from these presets reads about 25x too high on firmware
   older than this release.
-- Protocol headers vendored from opendisplay-protocol structs 2.7.
+- ESP32 asks for a 7.5-15 ms connection interval on connect, as Nordic and the OTA path do;
+  image transfers from a Linux central no longer run at 45 ms.
+- The XIAO nRF54LM20A overlay disables the board peripherals the firmware does not use.
+- Protocol headers: opendisplay-protocol structs 2.8, plus the 2.11 SystemConfig fields.
 - `0x004E` GDEY0579F52 is a glass entry, byte-identical with the website preset.
 - Docs list `esp32-wrover-e-n4r8` and `s3-n4r2` as shipping boards. Both have release images
   from 3.1.0 on.
+
+### Not verified on hardware
+
+- Sleep-hold pins (no current measured on the E1003), the deep-sleep cycle, and the presets'
+  new entries.
 
 ## [3.2.0]
 
