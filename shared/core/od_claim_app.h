@@ -22,11 +22,13 @@ enum od_setup_screen {
     OD_SETUP_SCREEN_NORMAL = 0,
     OD_SETUP_SCREEN_SETUP  = 1,   /* claim mode, no claim yet: "SETUP MODE", id, QR /l/?f=1&k=1 */
     OD_SETUP_SCREEN_CODE   = 2,   /* a claim is pending: "CLAIM CODE", the 6 digits, id */
-    OD_SETUP_SCREEN_RESET  = 3    /* factory reset, before the erase: "FACTORY RESET", QR /l/?f=1&k=2 */
+    OD_SETUP_SCREEN_RESET  = 3,   /* factory reset, before the erase: "FACTORY RESET", QR /l/?f=1&k=2 */
+    OD_SETUP_SCREEN_LOW_BATTERY = 4 /* refreshes stopped: "LOW BATTERY", id; code != 0 = primary cell */
 };
 
 /* Draw one screen of the family through the boot-screen path in display mode 0, from the config
- * as it is stored now. `code` is the 0..999999 claim code (CODE only). Fixed firmware text only:
+ * as it is stored now. `code` is the 0..999999 claim code (CODE), or nonzero for a battery that is
+ * replaced rather than charged (LOW_BATTERY). Fixed firmware text only:
  * nothing from 0x2C or any other config string. Returns false when nothing could be drawn (no
  * display, mode 0 not drawable, panel error). MAY BLOCK for the refresh (BG22); the caller has
  * already flushed any reply that must leave first. */

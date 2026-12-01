@@ -127,6 +127,7 @@ static const char *setup_kind_name(enum od_setup_screen kind)
   case OD_SETUP_SCREEN_SETUP: return "SETUP";
   case OD_SETUP_SCREEN_CODE:  return "CODE";
   case OD_SETUP_SCREEN_RESET: return "RESET";
+  case OD_SETUP_SCREEN_LOW_BATTERY: return "LOW_BATTERY";
   default:                    return "NORMAL";
   }
 }
