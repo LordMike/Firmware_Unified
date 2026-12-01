@@ -26,6 +26,12 @@ panels/
                             gray16_<ic>_<unit>.json: i1Pro reads of a native 16-gray panel. Not a
                             0xB0 source (its 4-bit codes do not fit 0xB0's 2/3-bit fields): the
                             host's measured palette for (panel_ic_type, scheme) is built from it
+                            Lab is CIELAB D50, media-relative (paper white = L* 100).
+                            `absolute_white_d50` (fleet: the unit's white `lab`) is that paper
+                            white's absolute Lab; the generators append it to the 0xB0 (structs
+                            2.13 ABS_WHITE). `spectra:` names the raw i1Pro reads in spectra/
+    spectra/                i1Pro reflectance spectra (380-730 nm, 10 nm) behind those palettes,
+                            for recomputing colours under other light. Never sent to a device
   waves/                    535-byte 0xAF tables: the two BWRY16 waveforms, and the refresh-mode
                             tables gen_refresh_modes.py names. bwry75_cnt_k10w10.bin is not used:
                             the 7.5in non-flashing partial (about 5 s per update, greyer white),

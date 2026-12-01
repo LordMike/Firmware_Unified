@@ -150,7 +150,7 @@ def palette_packet(p: dict) -> tuple[bytes, str] | None:
     if u.get("use") == "exclude":
         raise SystemExit(f"{p['key']}: {u['device']} is use=exclude in {src['fleet']}")
     body = P.cal_body(0, [((PANEL_CODE[n],), tuple(rows[n]["lab_rel_white"])) for n in want],
-                      measured=False)
+                      measured=False, abs_white=tuple(rows["white"]["lab"]))
     note = (f"0xB0 for full: i1Pro stock colours of {u['device']} ({src['fleet']}), a type default; "
             f"measured bit 0; {u['glazing']}, use={u['use']}"
             + (f" ({u['use_note']})" if u.get("use_note") else ""))

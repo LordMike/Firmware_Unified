@@ -262,11 +262,13 @@ class Layout(unittest.TestCase):
                     self.assertTrue(7 <= len(luts[b[1] & 0x0F]) <= (1024 if b[1] & 0x80 else P.LUT_MAX))
                     self.assertTrue(4 + 7 <= len(b) <= 4 + P.LUT_MAX)
                     self.assertEqual(struct.unpack_from("<H", b, 2)[0], P.crc16_ccitt(b[4:]))
-                # 0xB0: head + 8-byte entries
+                # 0xB0: head + 8-byte entries + the 6-byte absolute white when bit3 is set
                 for _, i, b in pk:
                     if i == P.PKT_CAL:
-                        self.assertEqual((len(b) - 4) % 8, 0)
-                        self.assertEqual(b[3], (len(b) - 4) // 8)
+                        tail = 6 if b[2] & P.CAL_FLAG_ABS_WHITE else 0
+                        self.assertEqual(len(b), 4 + 8 * b[3] + tail)
+                        if tail:   # an absolute paper white, darker than the media-relative 100
+                            self.assertTrue(30 <= struct.unpack_from("<h", b, len(b) - 6)[0] / 100 <= 90)
 
 
 class Mode0Invariant(unittest.TestCase):
@@ -433,7 +435,9 @@ def website_packets(key: str, ent: dict) -> list[dict]:
                 raw += P.mode_tail(P.MODE_EXPERIMENTAL, P.EXPERIMENTAL_YAML_MODES[name])
         out.append({"pid": p["pid"], "raw": raw.hex()})
     for mi in own:
-        cals.append((mi, P.cal_body(mi, P.mode_palette(ent, ent["modes"][mi], {}), measured=False)))
+        m = ent["modes"][mi]
+        cals.append((mi, P.cal_body(mi, P.mode_palette(ent, m, {}), measured=False,
+                                    abs_white=P.mode_abs_white(m, {}))))
     out += [{"pid": "176", "raw": raw.hex()} for _, raw in sorted(cals, key=lambda c: c[0])]
     return out
 
@@ -634,8 +638,9 @@ class NativeControllers(unittest.TestCase):
                     continue
                 c = by_mode[b[1]]
                 n = 16 if b[14] == 6 else 2
-                self.assertEqual(c[:4], bytes([0, b[1], 0x04 if n == 16 else 0x00, n]))
-                self.assertEqual(len(c), 4 + 8 * n)
+                flags = (0x04 if n == 16 else 0x00) | P.CAL_FLAG_ABS_WHITE
+                self.assertEqual(c[:4], bytes([0, b[1], flags, n]))
+                self.assertEqual(len(c), 4 + 8 * n + 6)
                 ents = [struct.unpack_from("<Hhhh", c, 4 + 8 * k) for k in range(n)]
                 self.assertEqual([e[0] for e in ents], list(range(n)))
                 self.assertEqual([e[1] for e in ents], sorted(e[1] for e in ents))

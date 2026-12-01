@@ -4,6 +4,12 @@
  "mode": "colour16",
  "source": "i1Pro sweep 2026-11-26, en05_ep397yr_uart/host/results/bwry/20261126_bwry29_sweep/states_29.csv",
  "raw_codes": true,
+ "spectra": "spectra/i1pro_20261126_sweep29.json",
+ "absolute_white_d50": [
+  57.93,
+  -1.49,
+  3.75
+ ],
  "entries": [
   {
    "index": 0,

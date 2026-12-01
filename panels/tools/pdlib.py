@@ -176,14 +176,18 @@ def panel_body(*, busy_usable: bool, idle: int, timeout: int, fixed: int, code_m
 
 CAL_FLAG_MEASURED, CAL_FLAG_CODES_3BIT = 0x01, 0x02   # structs 2.4: 3-bit codes, pass p in bits [3p+2:3p]
 CAL_FLAG_CODES_4BIT = 0x04                            # structs 2.10: 4-bit codes, pass p in bits [4p+3:4p]
+CAL_FLAG_ABS_WHITE = 0x08                             # structs 2.13: paper white's absolute Lab after the entries
 
 
 def cal_body(mode_index: int, entries: list[tuple[tuple[int, ...], tuple[float, float, float]]],
-             measured: bool, instance: int = 0, code_bits: int = 2) -> bytes:
+             measured: bool, instance: int = 0, code_bits: int = 2,
+             abs_white: tuple[float, float, float] | None = None) -> bytes:
+    """One 0xB0 body. `abs_white` is the paper white's absolute CIELAB D50 that the entries are
+    relative to; it goes after the entries with CAL_FLAG_ABS_WHITE set."""
     if code_bits not in (2, 3, 4):
         raise ValueError(f"code_bits {code_bits}")
     flags = ((CAL_FLAG_MEASURED if measured else 0) | (CAL_FLAG_CODES_3BIT if code_bits == 3 else 0) |
-             (CAL_FLAG_CODES_4BIT if code_bits == 4 else 0))
+             (CAL_FLAG_CODES_4BIT if code_bits == 4 else 0) | (CAL_FLAG_ABS_WHITE if abs_white else 0))
     out = bytearray([instance, mode_index, flags, len(entries)])
     mask = (1 << code_bits) - 1
     for codes, (L, a, b) in entries:
@@ -193,6 +197,8 @@ def cal_body(mode_index: int, entries: list[tuple[tuple[int, ...], tuple[float, 
         for p, c in enumerate(codes):
             cw |= c << (code_bits * p)
         out += struct.pack("<Hhhh", cw, round(L * 100), round(a * 100), round(b * 100))
+    if abs_white:
+        out += struct.pack("<hhh", *(round(v * 100) for v in abs_white))
     return bytes(out)
 
 
@@ -443,7 +449,8 @@ def native_mode_packets(ent: dict, instance: int = 0) -> list[tuple[int, int, by
         if pal and scheme in NATIVE_PALETTE_SET and m["waveform"] != "LOAD_STATE" and m.get("palette") != "none":
             key, bits = NATIVE_PALETTE_SET[scheme]
             ents = [(tuple(e["codes"]), tuple(e["lab"])) for e in pal[key]]
-            cal.append((PKT_CAL, PKT_CAL, cal_body(i, ents, measured=False, instance=instance, code_bits=bits)))
+            cal.append((PKT_CAL, PKT_CAL, cal_body(i, ents, measured=False, instance=instance, code_bits=bits,
+                                                   abs_white=palette_abs_white(pal, key))))
     return out + cal
 
 
@@ -526,7 +533,8 @@ def yaml_panel_packets(entry: dict, waves: dict[str, bytes], palette: dict) -> l
     for (mi, _, _), m in zip(modes, mode_meta):
         ents = mode_palette(entry, m, palette)
         if ents is not None:
-            out.append((PKT_CAL, PKT_CAL, cal_body(mi, ents, measured=False)))
+            out.append((PKT_CAL, PKT_CAL, cal_body(mi, ents, measured=False,
+                                                   abs_white=mode_abs_white(m, palette))))
     return out
 
 
@@ -536,6 +544,24 @@ BWRY_LOGICAL = {"black": 0, "white": 1, "yellow": 2, "red": 3}
 
 def load_palette(name: str) -> dict:
     return json.loads((PANELS / "palettes" / name).read_text())
+
+
+def palette_abs_white(pal: dict, key: str | None = None) -> tuple[float, float, float] | None:
+    """A palette file's `absolute_white_d50` (per set when it is a dict keyed by set), or None."""
+    v = pal.get("absolute_white_d50")
+    if isinstance(v, dict):
+        v = v.get(key)
+    return tuple(v) if v else None
+
+
+def mode_abs_white(mode: dict, default: dict) -> tuple[float, float, float] | None:
+    """The absolute CIELAB D50 of the paper white a mode's 0xB0 entries are relative to: the
+    fleet unit's white read, or the palette file's `absolute_white_d50`. None when not known."""
+    src = mode.get("palette")
+    if isinstance(src, dict):
+        unit = next(u for u in load_palette(src["fleet"])["units"] if u["device"] == src["unit"])
+        return tuple(next(e["lab"] for e in unit["entries"] if e["name"] == "white"))
+    return palette_abs_white(load_palette(src) if src else default)
 
 
 def mode_palette(entry: dict, mode: dict, default: dict) -> list | None:

@@ -10,6 +10,10 @@ required for now: a version without one is released with notes that say so.
 
 ### Added
 
+- **The paper white's absolute colour in the drive presets' 0xB0 palettes** (structs 2.13
+  `OD_DRIVE_CAL_FLAG_ABS_WHITE`, 6 bytes after the entries) for realistic previews. The 0xB0 Lab
+  is documented as CIELAB D50, media-relative. Hosts that do not know the bit ignore the bytes.
+  The i1Pro spectra behind the shipped palettes are kept in `panels/palettes/spectra/`.
 - **Experimental refresh modes in the published drive presets** (`drive_presets.json` schema
   minor 7). The BWRY panels gain `partial_bw` (1.54, 2.13, 2.66, 2.9, 2.9 128x296, 3.5, 3.97, 4.2
   and 7.5in) and the 2.9in `full_quick`, the 7.3in Spectra 6 gains `full_quick`, `faster_cool`,

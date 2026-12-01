@@ -7,6 +7,7 @@
  "codes": "the 2-bit code py-opendisplay sends for the level (u8Colors_4gray: level 0..3 -> 3, 1, 2, 0)",
  "source": "i1pro/20261127_ep75gen2 readings 11-18 (2026-11-27)",
  "absolute_lab_d50": {"G0": [14.67, -0.11, -5.28], "G1": [26.98, -1.63, -5.33], "G2": [42.96, -2.55, -4.71], "G3": [67.57, -2.63, -1.78]},
+ "absolute_white_d50": [67.57, -2.63, -1.78],
  "entries": [
   {"codes": [3], "name": "G0", "lab": [26.57, 1.2, -6.34]},
   {"codes": [1], "name": "G1", "lab": [43.66, -0.39, -6.05]},
