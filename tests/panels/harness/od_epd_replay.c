@@ -11,8 +11,7 @@
  * host would append them to a config. The 0xB1/0xAE/0xAF bodies are decoded with the
  * offsets od_epd_cfg.c uses (asserted against opendisplay_structs.h below), the panel is
  * driven through od_epd's public API exactly as od_epd_cfg_stream_write drives it, and
- * every bus event is printed in the grammar of the recorded bb_epaper capture
- * (panels/bbep_capture_<rev>.json.gz; pdlib.normalise reads both), plus:
+ * every bus event is printed as one line per event, plus:
  *   T <ms>        io->reset(hold)
  *   P <ref> <l>   io->set_pin(ref, level)
  *   I <part> <of> <cs> the walk paused on an image marker (frame bytes are the host's)

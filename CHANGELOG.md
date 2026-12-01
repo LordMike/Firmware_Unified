@@ -17,10 +17,12 @@ required for now: a version without one is released with notes that say so.
 
 ### Removed
 
-- bb_epaper is no longer vendored. No target has compiled it since 3.0. The panel data tools read
-  its 2.x streams from a recorded capture (`panels/bbep_capture_4edfa7f.json.gz`) instead of
-  building the library on the host, so `gen_all.py`, `gen_refresh_modes.py --check` and the panel
-  tests run without a bb_epaper clone, and CI no longer fetches one.
+- bb_epaper is gone from the repo. No target has compiled it since 3.0. The panel data tools
+  built it on the host to derive the drive presets of 22 panels from their 2.x streams; those
+  derived od_epd steps are now source data (`panels/derived_2x.json`), so the capture harness,
+  `panels/generated/bbep_streams.json` and the CI bb_epaper clone are gone too. The drive
+  packets are unchanged. Their "equivalent to 2.x" verdicts are the recorded ones, no longer
+  re-checked.
 
 ## [3.3.0]
 

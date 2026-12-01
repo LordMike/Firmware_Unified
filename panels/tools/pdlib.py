@@ -1,15 +1,13 @@
-"""Panel drive data: encoder, the recorded bb_epaper capture, derivation, od_epd equivalence.
+"""Panel drive data: encoder, panel attributes of the derived entries, od_epd replay.
 
 Stdlib only (PyYAML is needed only to re-encode panels.yaml). Wire layouts follow
 shared/protocol/opendisplay_structs.h; the C replay harness static-asserts the same offsets.
 """
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
-import re
 import shutil
 import struct
 import zlib
@@ -52,8 +50,6 @@ CLASSES = {
 }
 TYPICAL_BASE = 3 + 2 + 24 + 24 + 32 + 48 + 24 + 32 + 32 + 66 + 130
 
-BBEP_REF_REV = "4edfa7f"   # the bb_epaper revision Firmware 2.x pinned
-CAPTURE = PANELS / f"bbep_capture_{BBEP_REF_REV}.json.gz"
 
 FLAG_NAMES = {
     0x0001: "RED_SWAPPED", 0x0002: "BITBANG", 0x0004: "3COLOR", 0x0008: "4COLOR",
@@ -61,7 +57,6 @@ FLAG_NAMES = {
     0x0100: "PARTIAL2", 0x0200: "4BPP_DATA", 0x0400: "SPLIT_BUFFER",
     0x0800: "HAS_SECOND_PLANE", 0x1000: "NEEDS_EXTRA_INIT", 0x2000: "2BIT_BW",
 }
-CHIP = {1: "SSD16xx", 2: "UC81xx", 3: "IT8951"}
 
 # ----------------------------------------------------------------------------- encoding
 
@@ -202,6 +197,7 @@ def cal_body(mode_index: int, entries: list[tuple[tuple[int, ...], tuple[float, 
 ESC = {"end": 0x00, "busy": 0x01, "subst": 0x02, "image": 0x03, "lut": 0x04, "delay": 0x05,
        "pin": 0x06, "slice": 0x07, "cs": 0x08, "lutslice": 0x0B, "window": 0x0C, "fill": 0x0D}
 PINREF_RESET = 0x10
+WIN_LIT = 0x00   # WINDOW pair kind: literal byte (od_epd.h)
 
 
 def encode_steps(steps: list[tuple]) -> bytes:
@@ -320,228 +316,10 @@ def build_replay(cls: str = "default") -> Path:
     return out
 
 
-# ----------------------------------------------------------------------------- capture
-
-def capture() -> dict:
-    """The 2.x reference streams: bb_epaper BBEP_REF_REV run on the host against a recording
-    SPI/GPIO/delay backend, per panel enum, with the call sequence Firmware 2.x performed. The
-    library is no longer in this tree; the record is data (panels/README.md § How the data is made)."""
-    return json.loads(gzip.decompress(CAPTURE.read_bytes()))
-
-
 def flag_names(flags: int) -> list[str]:
     return [n for b, n in FLAG_NAMES.items() if flags & b]
 
-# ----------------------------------------------------------------------------- normalise
-
-CSNAME = {1: "0", 2: "1", 3: "01", 0: "none"}
-
-
-def normalise(events: list[str], side: str) -> list[tuple]:
-    """Raw harness events -> tokens (README § Normalised stream). side: 'bbep' | 'odepd'."""
-    toks: list[tuple] = []
-    manual = {1: 1, 2: 1}
-    i = 0
-    ev = [e.split() for e in events]
-
-    def cs_of(v: str) -> str:
-        c = int(v)
-        if c == 0:
-            sel = (1 if manual[1] == 0 else 0) | (2 if manual[2] == 0 else 0)
-            return CSNAME.get(sel, "none")
-        return CSNAME[c]
-
-    while i < len(ev):
-        t = ev[i]
-        k = t[0]
-        if side == "bbep" and k == "R" and t[1] == "0":
-            j = i + 1
-            while j < len(ev) and not (ev[j][0] == "R" and ev[j][1] == "1"):
-                j += 1
-            j += 1
-            while j < len(ev) and ev[j][0] == "W" and ev[j][1] != "10":
-                j += 1
-            toks.append(("RESET",)); i = j; continue
-        if side == "odepd" and k == "P" and int(t[1]) == PINREF_RESET and t[2] == "0":
-            j = i + 1
-            while j < len(ev) and not (ev[j][0] == "P" and int(ev[j][1]) == PINREF_RESET and ev[j][2] == "1"):
-                j += 1
-            j += 1
-            while j < len(ev) and ev[j][0] == "W" and ev[j][1] == "20":
-                j += 1
-                break
-            toks.append(("RESET",)); i = j; continue
-        if k == "W":
-            if side == "bbep" and t[1] == "10" and i + 2 < len(ev) and ev[i + 1] == ["W", "1"] and ev[i + 2] == ["B"]:
-                toks.append(("BUSY",)); i += 3; continue
-            toks.append(("DELAY", int(t[1]))); i += 1; continue
-        if k == "B":
-            toks.append(("BUSY",)); i += 1; continue
-        if k == "T":
-            toks.append(("RESET",)); i += 1; continue
-        if k == "S":
-            manual[int(t[1])] = int(t[2]); i += 1; continue
-        if k == "C":
-            toks.append(("CMD", int(t[1], 16), b"", cs_of(t[2]))); i += 1; continue
-        if k == "D":
-            data = bytes.fromhex(t[1]); cs = cs_of(t[2])
-            if toks and toks[-1][0] == "CMD" and toks[-1][3] == cs:
-                last = toks.pop(); toks.append(("CMD", last[1], last[2] + data, cs))
-            else:
-                toks.append(("DATA", data, cs))
-            i += 1; continue
-        if k == "I":
-            if side == "bbep":
-                n, cs = int(t[1]), cs_of(t[2])
-                if toks and toks[-1][0] == "IMAGE" and toks[-1][2] == cs:
-                    last = toks.pop(); toks.append(("IMAGE", last[1] + n, cs))
-                else:
-                    toks.append(("IMAGE", n, cs))
-            else:
-                toks.append(("IMAGE", (int(t[1]), int(t[2])), cs_of(t[3]) if len(t) > 3 else None))
-            i += 1; continue
-        if k == "P":
-            toks.append(("PIN", int(t[1]), int(t[2]))); i += 1; continue
-        if k == "M":
-            i += 1; continue
-        if k == "X":
-            toks.append(("UNSUPPORTED", " ".join(t[1:]))); i += 1; continue
-        raise ValueError(f"unknown event {t}")
-    # D3: back-to-back resets (each optionally followed by its BUSY) are one reset.
-    out: list[tuple] = []
-    for tk in toks:
-        if tk == ("RESET",) and len(out) >= 1 and (out[-1] == ("RESET",) or
-                                                    (out[-1] == ("BUSY",) and len(out) >= 2 and out[-2] == ("RESET",))):
-            if out[-1] == ("BUSY",):
-                out.pop()
-            continue
-        out.append(tk)
-    return out
-
-
-# D9: DRF addressed to both dual-controller chips goes to the slave (cs1) first, then the main chip
-# (cs0). The slave's refresh runs off the main chip's: a slave DRF that arrives after the main one
-# has started still draws, then holds BUSY low for good; the main chip alone draws only its half
-# (EE02 7.09in, 3.0 fw, 2026-11-25).
-DRF = 0x12
-
-
-def cs_both_targets(cmd: int) -> list[str]:
-    """D6/D9: the chip selects a both-controller transfer is replayed on, in order."""
-    return ["1", "0"] if cmd == DRF else ["0", "1"]
-
-
-def expand_cs_both(toks: list[tuple]) -> list[tuple]:
-    """D6: a transfer to both controllers is compared as the same transfer to cs0 then cs1 (D9:
-    cs1 then cs0 for DRF)."""
-    out = []
-    for t in toks:
-        if t[0] == "CMD" and t[3] == "01":
-            out += [("CMD", t[1], t[2], c) for c in cs_both_targets(t[1])]
-        else:
-            out.append(t)
-    return out
-
-
-def comparable(toks: list[tuple]) -> list[tuple]:
-    return [("IMAGE", t[2]) if t[0] == "IMAGE" else t for t in toks]
-
-# ----------------------------------------------------------------------------- derive
-
-def frame_layout(p: dict) -> str:
-    f = p["flags"]
-    if f & 0x0400:
-        return "split"
-    if f & (0x0004 | 0x0010):
-        return "planes"
-    return "single"
-
-
-def tokens_to_steps(toks: list[tuple], layout: str, flow: str) -> tuple[list[tuple], list[str], list[str]]:
-    """Mechanical tokens -> step tuples. -> (steps, requires_escapes, blocked_on)."""
-    steps: list[tuple] = []
-    req: set[str] = set()
-    blocked: set[str] = set()
-    cs = "0"
-    nimg = sum(1 for t in toks if t[0] == "IMAGE")
-    k_img = 0
-    for t in toks:
-        k = t[0]
-        if k == "RESET":
-            steps += [("pin", PINREF_RESET, 0), ("delay", 20), ("pin", PINREF_RESET, 1), ("delay", 20)]
-            req.add("SET_PIN")
-        elif k == "BUSY":
-            steps.append(("busy",))
-        elif k == "DELAY":
-            steps.append(("delay", t[1]))
-        elif k == "CMD":
-            targets = cs_both_targets(t[1]) if t[3] == "01" else [t[3]]
-            for c in targets:
-                if c not in ("0", "1"):
-                    blocked.add("CS_BOTH")
-                    continue
-                if c != cs:
-                    steps.append(("cs", int(c))); cs = c; req.add("CS_SELECT")
-                steps.append(("cmd", t[1], t[2]))
-        elif k == "DATA":
-            blocked.add("DATA_WITHOUT_CMD")
-        elif k == "IMAGE":
-            c = t[2]
-            if c in ("0", "1") and c != cs:
-                steps.append(("cs", int(c))); cs = c; req.add("CS_SELECT")
-            if nimg == 1:
-                steps.append(("image",))
-            elif layout == "planes" and flow != "partial":
-                steps.append(("image",))
-            else:
-                steps.append(("slice", k_img, nimg))
-            k_img += 1
-        elif k == "WINDOW":            # ("WINDOW", cmd, ((kind, val), ...), cs)
-            if t[3] != cs:
-                steps.append(("cs", int(t[3]))); cs = t[3]; req.add("CS_SELECT")
-            steps.append(("window", ((WIN_LIT, t[1]),) + t[2]))
-        elif k == "FILL":              # ("FILL", cmd, value, flags, cs)
-            if t[4] != cs:
-                steps.append(("cs", int(t[4]))); cs = t[4]; req.add("CS_SELECT")
-            steps.append(("fill", t[1], t[2], t[3]))
-        elif k == "UNSUPPORTED":
-            blocked.add("IT8951")
-        else:
-            raise ValueError(t)
-    return steps, sorted(req), sorted(blocked)
-
-
-def fit_steps(steps: list[tuple], limit: int, allow_lut: bool = True,
-              before_image_only: bool = False, max_steps: int | None = None
-              ) -> tuple[list[tuple], bytes, list[str]]:
-    """Move the largest register payloads into a LUT slot (streamed with LUT_SLICE) until the
-    sequence fits. -> (steps, slot_bytes, blocked).
-
-    before_image_only restricts the moves to steps ahead of the first image marker: od_epd
-    resumes after a marker without the pass's slot, so a LUT_SLICE there fails with RC_LUT."""
-    steps = list(steps)
-    slot = bytearray()
-    cap_steps = MAX_STEPS if max_steps is None else max_steps
-    while len(encode_steps(steps)) > limit or count_steps(steps) > cap_steps or \
-            any(s[0] == "cmd" and len(s[2]) > 254 for s in steps):
-        if not allow_lut:
-            return steps, bytes(slot), ["SEQ_MAX"]
-        first_img = next((i for i, s in enumerate(steps) if s[0] in ("image", "slice")), len(steps))
-        cand = [(len(s[2]), i) for i, s in enumerate(steps) if s[0] == "cmd" and len(s[2]) > 6
-                and (not before_image_only or i < first_img)]
-        if not cand:
-            return steps, bytes(slot), ["SEQ_MAX" if len(encode_steps(steps)) > limit else "MAX_STEPS"]
-        _, i = max(cand)
-        s = steps[i]
-        off = slot.find(s[2]) if s[2] in slot else -1
-        if off < 0:
-            off = len(slot); slot += s[2]
-        steps[i:i + 1] = [("cmd", s[1], b""), ("lutslice", off, len(s[2]))]
-    if len(slot) > LUT_MAX:
-        return steps, bytes(slot), ["LUT_MAX"]
-    if 0 < len(slot) < 7:
-        slot += bytes(7 - len(slot))   # lut_info needs the 7-byte analog header to exist
-    return steps, bytes(slot), []
+# ----------------------------------------------------------------------------- derived panel
 
 
 def busy_policy(p: dict) -> dict:
@@ -780,88 +558,3 @@ def mode_palette(entry: dict, mode: dict, default: dict) -> list | None:
     swap = None if pal.get("raw_codes") else colour.get("palette_code_swap")
     return [(tuple(swap[c] for c in e["codes"]) if swap else tuple(e["codes"]), tuple(e["lab"]))
             for e in pal["entries"]]
-
-
-# ----------------------------------------------------------------------------- partial window
-
-WIN_LIT, WIN_GEOM = 0x00, 0x01
-WIN_DIV8, WIN_MIRROR, WIN_HIGH = 0x08, 0x10, 0x20
-
-
-def win_value(desc: int, rect: list[int], W: int, H: int) -> int:
-    """What od_epd's WINDOW geometry byte `desc` evaluates to (od_epd.c win_value)."""
-    x, y, w, h = rect
-    sel = desc & 7
-    v = [x, x + w - 1, y, y + h - 1, W - 1, H - 1, w, h][sel]
-    if desc & WIN_MIRROR:
-        dim = H if sel in (2, 3, 5) else W
-        v = dim - 1 - v if v < dim else 0
-    if desc & WIN_DIV8:
-        v >>= 3
-    return (v >> 8) & 0xFF if desc & WIN_HIGH else v & 0xFF
-
-
-_WIN_CANDIDATES = [sel | f | hi for f in (0, WIN_DIV8, WIN_MIRROR, WIN_MIRROR | WIN_DIV8)
-                   for sel in range(8) for hi in (0, WIN_HIGH)
-                   if not (f & WIN_MIRROR and sel >= 6)]
-
-
-def _win_probes(W: int, H: int) -> list[list[int]]:
-    """Byte-aligned rectangles across the panel, for telling WINDOW geometries apart."""
-    xs = sorted({0, 8, (W // 2) & ~7, max(0, ((W - 16) // 8) * 8)})
-    ys = sorted({0, 1, H // 2, max(0, H - 2)})
-    out = []
-    for x in xs:
-        for y in ys:
-            for x1 in xs:
-                for y1 in ys:
-                    if x1 >= x and y1 >= y:
-                        out.append([x, y, min(W - x, x1 - x + 8), y1 - y + 1])
-    return out
-
-
-def infer_window(runs: list[tuple[list[int], list[tuple]]], W: int, H: int) -> tuple[list[tuple], str | None]:
-    """Partial-flow token lists captured for several rectangles -> one token list where every
-    command byte that follows the rectangle is a WINDOW geometry byte and every whole-plane
-    constant write is a FILL. -> (tokens, None) or (first run's tokens, reason it failed)."""
-    base = runs[0][1]
-    if any(len(t) != len(base) for _, t in runs):
-        return base, "token count differs between rectangles"
-    plane = ((W + 7) // 8) * H
-    out = []
-    for i, t in enumerate(base):
-        col = [r[1][i] for r in runs]
-        if t[0] == "IMAGE":
-            if any(c[0] != "IMAGE" or c[2] != t[2] for c in col):
-                return base, f"token {i} differs"
-            out.append(t); continue
-        if t[0] != "CMD":
-            if any(c != t for c in col):
-                return base, f"token {i} differs"
-            out.append(t); continue
-        if any(c[0] != "CMD" or c[1] != t[1] or c[3] != t[3] or len(c[2]) != len(t[2]) for c in col):
-            return base, f"command {i} differs in shape"
-        data = t[2]
-        if len(data) == plane and len(set(data)) == 1 and all(c[2] == data for c in col):
-            out.append(("FILL", t[1], data[0], 0, t[3])); continue
-        if all(c[2] == data for c in col):
-            out.append(t); continue
-        kv = []
-        for j, b in enumerate(data):
-            vals = [c[2][j] for c in col]
-            if len(set(vals)) == 1:
-                kv.append((WIN_LIT, b)); continue
-            fits = [d for d in _WIN_CANDIDATES
-                    if all(win_value(d, r, W, H) == c[2][j] for r, c in zip([x[0] for x in runs], col))]
-            if not fits:
-                return base, f"command {t[1]:#04x} byte {j} matches no WINDOW geometry"
-            # Two meanings that fit every capture but differ on some other rectangle: the
-            # captures cannot tell them apart, and picking one would be a guess.
-            probes = _win_probes(W, H)
-            if any(win_value(d, p, W, H) != win_value(fits[0], p, W, H) for d in fits[1:] for p in probes):
-                return base, f"command {t[1]:#04x} byte {j} is ambiguous ({len(fits)} geometries fit)"
-            kv.append((WIN_GEOM, fits[0]))
-        if len(kv) + 1 > 32:
-            return base, f"command {t[1]:#04x} longer than a WINDOW step"
-        out.append(("WINDOW", t[1], tuple(kv), t[3]))
-    return out, None

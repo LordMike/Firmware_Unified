@@ -1578,8 +1578,8 @@ if [ "$DO_LATEST" = 1 ]; then
 fi
 
 # ================================================================================ panel data ==
-# panels/generated/drive_presets.json: schema, packet layout + CRC, the od_epd replay against the
-# recorded bb_epaper streams, the config size budget, and the glass entries' website bytes.
+# panels/generated/drive_presets.json: schema, packet layout + CRC, the od_epd replay, staleness,
+# the config size budget, and the glass entries' website bytes.
 if command -v python3 >/dev/null 2>&1; then
     check "panel data: drive presets vs od_epd" python3 tests/panels/test_panels.py
 else

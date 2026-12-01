@@ -17,10 +17,9 @@ FastEPD selects its IO by `#ifdef` and includes vendor headers, so it can never 
 
 Not vendored any more. No firmware target compiled it since 3.0: every target drives its panel
 from the config's drive packets (`shared/core/od_epd.c`), and the tools/check.sh ratchets
-"nordic: no panel library" / "esp32: no panel library" keep it out. The panel data tools only
-needed its 2.x streams as the reference the drive presets are proven against; that capture
-(bitbank2/bb_epaper `4edfa7f`, the revision Firmware 2.x pinned) is recorded as data in
-`panels/bbep_capture_4edfa7f.json.gz`.
+"nordic: no panel library" / "esp32: no panel library" keep it out. The drive data derived from
+its 2.x streams (bitbank2/bb_epaper `4edfa7f`, the revision Firmware 2.x pinned) is kept as od_epd
+steps in `panels/derived_2x.json`.
 
 ---
 
