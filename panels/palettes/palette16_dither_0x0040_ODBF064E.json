@@ -4,6 +4,7 @@
  "mode": "colour16",
  "source": "i1Pro sweep 2026-11-19, i1pro/20261119_75sweep/states_75.csv",
  "raw_codes": true,
+ "spectra": "spectra/i1pro_20261119_sweep75.json",
  "absolute_white_d50": [
   53.99,
   -1.72,
