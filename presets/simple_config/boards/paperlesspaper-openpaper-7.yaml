@@ -1,0 +1,44 @@
+# Work in progress: not run on hardware. Pins from paperlesspaper-hardware EPAPER73_V2
+# schematic and paperlesspaper-firmware src/main.cpp, src/epaper_display.h (#132).
+index: 42
+name: "paperlesspaper OpenPaper 7 (WIP, untested)"
+target: "esp32"
+connector_pins: [50]
+defaults:
+  display: "ep73-spectra-800x480"
+install:
+  type: "esp32"
+  board: "c6-n4"  # ESP32-C6-MINI-1-N4: 4 MB flash, no PSRAM
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
+system_config:
+  ic_type: 4
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff  # panel 3V3 is not switched
+manufacturer_data:
+  manufacturer_id: 0
+  board_type: 0
+  board_revision: 0x01
+display:
+  reset_pin: 1
+  busy_pin: 18
+  dc_pin: 19
+  cs_pin: 20
+  data_pin: 4
+  clk_pin: 15
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 2
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 2300  # 510k / 392k divider: ratio x1000
+  charge_state_pin: 23
+  charger_flags: 0x02  # BQ25172 STAT: LOW = charging
+led:
+  - instance_number: 0x00
+    led_type: 1
+    led_1_r: 14
+    led_2_g: 0xff
+    led_3_b: 0xff
+    led_4: 0xff
+    led_flags: 0x00
