@@ -1391,9 +1391,10 @@ void pwrmgm(bool onoff){
     }
     const bool native_driver = displayUsesNativeDriver();
     const DisplayConfig& disp = globalConfig.displays[0];
+    const bool pwr_active_low = (globalConfig.system_config.device_flags & OD_DEVICE_FLAG_PWR_PIN_ACTIVE_LOW) != 0;
     if (onoff) {
         if (globalConfig.system_config.pwr_pin != 0xFF) {
-            od_hal_gpio_write(globalConfig.system_config.pwr_pin, true);
+            od_hal_gpio_write(globalConfig.system_config.pwr_pin, !pwr_active_low);
             od_hal_delay_ms(800);
         } else {
             od_log_warn("Power pin not set");
@@ -1437,7 +1438,7 @@ void pwrmgm(bool onoff){
         }
         if (globalConfig.system_config.pwr_pin != 0xFF) {
             configureDisplayPinsLowPower();
-            od_hal_gpio_write(globalConfig.system_config.pwr_pin, false);
+            od_hal_gpio_write(globalConfig.system_config.pwr_pin, pwr_active_low);
         }
     }
 }
