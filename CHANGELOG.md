@@ -8,6 +8,13 @@ required for now: a version without one is released with notes that say so.
 
 ## [Unreleased]
 
+### Changed
+
+- Protocol headers are byte copies of opendisplay-protocol main again: protocol 2.8, structs
+  2.12. The SEC2 values are canonical there now, unchanged; `shared/core/od_sec2_wire.h` only
+  includes the two headers, and the RECT / mode-tail fallbacks in `od_drive_rect.h` and
+  `od_drive_app.h` are gone. READ_IDENT reports `proto_minor` 8 (was 5). No other wire change.
+
 ## [3.3.0]
 
 Simple-config presets published with the firmware, pins held through deep sleep, a deep-sleep

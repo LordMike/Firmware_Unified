@@ -61,8 +61,7 @@ int8_t od_drive_app_temp_c(void);
  * claiming the same old_etag and naming it again as END new_etag, and retries. A host that sent a
  * stale prior is refused again on the load-state write, so a wrong record is never loaded. A
  * START that claims nothing is drawn with a full refresh instead. */
-#define OD_DRIVE_NATIVE_LOAD_STATE 0xFEu
-#define OD_DRIVE_NATIVE_NONE       0xFFu
+/* OD_DRIVE_NATIVE_LOAD_STATE / OD_DRIVE_NATIVE_NONE: opendisplay_structs.h 2.9 (via od_drive_rect.h). */
 #ifndef OD_DRIVE_NATIVE
 #define OD_DRIVE_NATIVE 0
 #endif

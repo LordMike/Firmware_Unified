@@ -19,9 +19,9 @@
  *   type mirrors (see docs/shared-types-plan.md); codegen must carry the prose
  *   through as idiomatic doc comments in each target language.
  *
- *   OD_STRUCTS_VERSION  2.7   (MAJOR.MINOR spec marker for THIS file; see
+ *   OD_STRUCTS_VERSION  2.11  (MAJOR.MINOR spec marker for THIS file; see
  *                              VERSIONING POLICY below -- NOT sent on the wire)
- *   LAST CHANGED        2026-11-28
+ *   LAST CHANGED        2026-11-29
  *
  *   The two version schemes carried here are DISTINCT (see §6 Q2 of the plan):
  *     - OD_STRUCTS_VERSION_* : documents this spec file, like protocol.h's
@@ -66,13 +66,60 @@
  * CHANGELOG  (newest first; entries accrue under "Unreleased" and roll into a
  *            new version heading on each bump -- see AGENT INSTRUCTIONS below)
  * --------------------------------------------------------------------------
- *   Unreleased (since 2.8)
- *     - SystemConfig.reserved[0..8] become sleep_hold_pins[8] and
- *       sleep_hold_high (canonical 2.11, opendisplay-protocol#25): GPIOs held
- *       at a fixed level through deep sleep and released at boot; 0 or 0xFF =
- *       unused entry. SystemConfig stays 22 bytes.
+ *   Unreleased (since 2.12)
  *     - Add each payload-layout change here as it lands. On the next version bump,
  *       move these under a new "MAJOR.MINOR (YYYY-MM-DD)" heading.
+ *
+ *   2.12 (2026-12-01)  -- SEC2 names (firmware 3.x)
+ *     - MINOR, additive: SecurityConfig.flags bit 6
+ *       OD_SECURITY_FLAG_NO_RESET_PATTERN (the five-power-cycle factory reset
+ *       is off; clear = on, so existing configs keep it). Bit 7 stays reserved.
+ *     - MsdStatusBits bits 2 and 3 get their firmware 3.x names,
+ *       OD_MSD_STATUS_CLAIM_MODE and OD_MSD_STATUS_SESSION_REQUIRED (same
+ *       bits as CONNECTION_REQUESTED / ENCRYPTION_ENABLED, which keep their
+ *       2.x meaning on 2.x firmware). On 3.x, "waiting to be claimed" = bit 2
+ *       set and bit 3 clear. A host tells the lines apart by FIRMWARE_VERSION.
+ *     - OD_SEC27_AT_REST_SEC2: the value of SecurityConfig.reserved[0] on a
+ *       claimed 3.x device at rest. Documentation of an existing byte; the
+ *       struct layout is unchanged.
+ *
+ *   2.11 (2026-11-29)  -- pins held through deep sleep
+ *     - MINOR, additive: SystemConfig.reserved[0..8] become sleep_hold_pins[8]
+ *       and sleep_hold_high; reserved shrinks to 6 bytes, the struct stays 22.
+ *       Firmware drives each listed pin to its level before deep sleep, keeps
+ *       it there through sleep, and releases it at boot. For enable lines of
+ *       parts the board does not use or must keep off while asleep (SD card,
+ *       microphone, panel rails). 0 or 0xFF = unused entry, so a config from
+ *       a writer that zeroed the reserved bytes holds nothing. A reader on
+ *       2.10 ignores the bytes.
+ *
+ *   2.10 (2026-11-29)  -- 4-bit calibration codes (16-gray palettes)
+ *     - MINOR, additive: DisplayCalibrationHead.cal_flags bit2 =
+ *       OD_DRIVE_CAL_FLAG_CODES_4BIT (carved from the reserved bits 2-7):
+ *       DisplayCalibrationEntry.codes packs 4-bit panel codes, pass p in bits
+ *       [4p+3:4p], at most 4 passes. For GRAY16 frames, whose 16 codes do not
+ *       fit the 2- or 3-bit layouts. CODES_3BIT and CODES_4BIT together are
+ *       invalid. A host that does not know the bit MUST NOT use the palette.
+ *     - Doc: a single-pass mode may carry a 0xB0 too; its palette is the
+ *       measured appearance of the mode's frame codes and takes the place of
+ *       the host's built-in palette for that scheme. No device reads 0xB0, and
+ *       hosts before 2.10 only use it for multi-pass and BWRY16 modes, so old
+ *       peers are unaffected.
+ *
+ *   2.9  (2026-11-29)  -- display_mode tail; built-in controller modes
+ *     - MINOR, additive: the display_mode (0xAE) tail after seq[], version 1,
+ *       is now in the spec (OD_DRIVE_MODE_EXT_*): ext_version, mode_flags,
+ *       budget_cost, scrub_before, hold_mask, held_k_code, rect_align; every field after
+ *       mode_flags may be left off. mode_flags bit1 AREA and bit2 FAST say
+ *       whether the mode takes a CMD_DRIVE_WRITE_START RECT (protocol 2.6)
+ *       and how; rect_align is the rectangle's x/w granularity. A 2.8 reader
+ *       stops at 37 + seq_len and never sees the tail.
+ *     - MINOR, additive: display_mode on a display_controller (0xB3) display
+ *       carries no sequence; lut_slot[0] names the controller's waveform,
+ *       0xFE (OD_DRIVE_NATIVE_LOAD_STATE) the load-state mode, and lut_slot[1]
+ *       an optional waveform drawn before it (0xFF none). Firmware that
+ *       predates lut_slot[1] draws lut_slot[0] alone.
+ *     - Doc: the banner's OD_STRUCTS_VERSION line said 2.7 under 2.8.
  *
  *   2.8  (2026-11-28)  -- compressed drive sequences (0xAE) and waveforms (0xAF)
  *     - MINOR, additive: display_mode.seq_len bit 15 (OD_MODE_SEQ_COMPRESSED)
@@ -392,8 +439,8 @@
 /* Payload-spec revision, MAJOR.MINOR. Documents THIS file; NOT sent on the wire.
  * Distinct from the on-wire OD_CONFIG_VERSION pair defined in SECTION 1. */
 #define OD_STRUCTS_VERSION_MAJOR       2u
-#define OD_STRUCTS_VERSION_MINOR       8u
-#define OD_STRUCTS_VERSION_STR         "2.8"
+#define OD_STRUCTS_VERSION_MINOR       12u
+#define OD_STRUCTS_VERSION_STR         "2.12"
 
 /* --------------------------------------------------------------------------
  * Portable compile-time size check. Defined once here; every packed struct is
@@ -1144,13 +1191,17 @@ OD_STATIC_ASSERT(sizeof(struct WifiConfig) == 160, "WifiConfig wire size");
  * 0x27  security_config
  * ----------------------------------------------------------------------- */
 
-/* SecurityConfig.flags @bits SecurityFlags (bits 6-7 reserved). */
+/* SecurityConfig.flags @bits SecurityFlags (bit 7 reserved). */
 #define OD_SECURITY_FLAG_REWRITE_ALLOWED    (1u << 0) /* @doc "allow unauthenticated config writes while encryption is enabled" */
 #define OD_SECURITY_FLAG_SHOW_KEY_ON_SCREEN (1u << 1) /* @doc "show the encryption key on screen (future feature)" */
 #define OD_SECURITY_FLAG_RESET_PIN_ENABLED  (1u << 2) /* @doc "reset pin enabled (must be set for the reset pin to work)" */
 #define OD_SECURITY_FLAG_RESET_PIN_POLARITY (1u << 3) /* @doc "reset-pin polarity: 0 = LOW triggers, 1 = HIGH triggers" */
 #define OD_SECURITY_FLAG_RESET_PIN_PULLUP   (1u << 4) /* @doc "enable pull-up on the reset pin" */
 #define OD_SECURITY_FLAG_RESET_PIN_PULLDOWN (1u << 5) /* @doc "enable pull-down on the reset pin" */
+#define OD_SECURITY_FLAG_NO_RESET_PATTERN   (1u << 6) /* @doc "firmware 3.x: the five-power-cycle factory reset is off on this device (clear = on). A LOCKED device ignores it." @since 2.12 */
+
+/* SecurityConfig.reserved[0] on a claimed firmware 3.x device at rest (SEC2). */
+#define OD_SEC27_AT_REST_SEC2               0x02u
 
 /** @struct SecurityConfig  @packet 0x27
  *  @doc "Application-layer encryption master key and reset-pin config. Singleton.
@@ -1450,15 +1501,17 @@ enum DriveTempPolicy {
 #define OD_PANEL_FLAG_BUSY_USABLE   (1u << 0) /* @doc "the BUSY line can be polled; else use busy_fixed_delay_ms blind waits." */
 #define OD_PANEL_FLAG_LUT_SUPPORTED (1u << 1) /* @doc "panel honours a custom waveform (display_lut slots are meaningful)." */
 
-/* DisplayCalibrationHead.cal_flags @bits DriveCalFlags (bits 2-7 reserved). */
+/* DisplayCalibrationHead.cal_flags @bits DriveCalFlags (bits 3-7 reserved). */
 #define OD_DRIVE_CAL_FLAG_MEASURED  (1u << 0) /* @doc "lab[] values were photometrically measured on THIS unit; 0 = borrowed/nominal placeholder." */
 #define OD_DRIVE_CAL_FLAG_CODES_3BIT (1u << 1) /* @doc "DisplayCalibrationEntry.codes packs 3-bit panel codes, pass p in bits [3p+2:3p], so a palette covers at most 5 passes; clear = 2-bit codes. Set for panels whose frame codes are 3 bits (BWGBRY, BWGBRY_SPLIT: 0 K, 1 W, 2 Y, 3 R, 5 B, 6 G; 4 and 7 leave the pixel unchanged, so a pass may use them to keep the previous pass's colour). A host that does not know this bit MUST NOT use the palette." @since 2.4 */
+#define OD_DRIVE_CAL_FLAG_CODES_4BIT (1u << 2) /* @doc "DisplayCalibrationEntry.codes packs 4-bit panel codes, pass p in bits [4p+3:4p], so a palette covers at most 4 passes. Set for GRAY16 frames (0 black .. 15 white). Never together with CODES_3BIT. A host that does not know this bit MUST NOT use the palette." @since 2.10 */
 
 /** @struct DisplayModeHead  @packet 0xAE  @repeatable max=32  @since 1.6
  *  @doc "HEAD of a display_mode packet: one drive mode of one display. Body =
  *  this 37-byte head + seq[seq_len] (the encoded drive sequence; see the
- *  section banner for the step/escape grammar). Body length = 37 + seq_len,
- *  carried in SinglePacketHeaderEx.length." */
+ *  section banner for the step/escape grammar) + an optional tail (since 2.9,
+ *  OD_DRIVE_MODE_EXT_*). Body length = 37 + seq_len + tail, carried in
+ *  SinglePacketHeaderEx.length." */
 struct DisplayModeHead {
     uint8_t  instance_number; /**< @doc "display instance this mode belongs to (DisplayConfig.instance_number)." */
     uint8_t  mode_index;      /**< @doc "mode id named by CMD_DRIVE_WRITE_START's mode byte; unique per display." */
@@ -1468,7 +1521,7 @@ struct DisplayModeHead {
     uint8_t  temp_min_c;      /**< @doc "lower temperature bound, SIGNED int8 two's complement, degrees C." */
     uint8_t  temp_max_c;      /**< @doc "upper temperature bound, SIGNED int8 two's complement, degrees C." */
     uint8_t  temp_policy;     /**< @enum DriveTempPolicy @doc "device-enforced out-of-window behaviour." */
-    uint8_t  lut_slot[8];     /**< @doc "waveform slot per pass (display_lut.lut_slot); 0xFF = no custom waveform for that pass. Entries past `passes` are 0xFF." */
+    uint8_t  lut_slot[8];     /**< @doc "waveform slot per pass (display_lut.lut_slot); 0xFF = no custom waveform for that pass. Entries past `passes` are 0xFF. On a display_controller (0xB3) display the mode has seq_len 0 and passes 1, and the slots name the controller's own waveforms instead: lut_slot[0] the waveform that draws the frame (IT8951: the waveform file's mode number), or OD_DRIVE_NATIVE_LOAD_STATE; lut_slot[1] a waveform drawn from the same frame before it (e.g. INIT before GC16), or OD_DRIVE_NATIVE_NONE. The mode's color_scheme sets the frame's depth." @since 2.9 */
     uint8_t  vsn1[8];         /**< @doc "per-pass waveform byte-3 patch value; 0 = none. Entries past `passes` are 0." */
     uint16_t seq_len;         /**< @endian le @doc "bits 14..0 (OD_MODE_SEQ_LEN_MASK): byte length of the seq[] tail that follows this head, as stored. Bit 15 (OD_MODE_SEQ_COMPRESSED): seq[] is a raw DEFLATE stream (RFC 1951, no zlib header, window at most 1024 B) that inflates to the step grammar; the stored length is still the low 15 bits, so a mode's optional tail starts at 37 + (seq_len & OD_MODE_SEQ_LEN_MASK). A device without an inflater, or whose inflated-sequence buffer is too small, treats the mode as absent (CMD_DRIVE_WRITE_START NACKs it as a bad mode)." */
 } __attribute__((packed));
@@ -1477,6 +1530,47 @@ OD_STATIC_ASSERT(sizeof(struct DisplayModeHead) == 37, "DisplayModeHead wire siz
 /* display_mode.seq_len @bits DisplayModeSeqLen (since 2.8). */
 #define OD_MODE_SEQ_COMPRESSED      (1u << 15) /* @doc "seq[] is a raw DEFLATE stream (window <= 1024 B); the device inflates it before validating the steps." */
 #define OD_MODE_SEQ_LEN_MASK        0x7FFFu    /* @doc "stored byte length of seq[]." */
+
+/* display_mode TAIL (since 2.9): optional bytes after seq[], at
+ * 37 + (seq_len & OD_MODE_SEQ_LEN_MASK) up to the body length. Version 1:
+ *   [0] ext_version  OD_DRIVE_MODE_EXT_VERSION; another value: ignore the tail
+ *   [1] mode_flags   OD_DRIVE_MODE_FLAG_*; bits 3-7 reserved, 0
+ *   [2] budget_cost  host only: units of the panel's update budget one update
+ *                    uses; 0 = a stock/scrub mode, which resets the count
+ *   [3] scrub_before host only: mode_index the host runs right before pass 1;
+ *                    0xFF none
+ *   [4] hold_mask    host only: bit n = frame code n leaves a pixel as it is;
+ *                    with a known prior (CMD_DRIVE_WRITE_START ETAG) the host
+ *                    sends such a code for every unchanged pixel. 0x00 or
+ *                    0xFF none
+ *   [5] held_k_code  host only: the code to send for an unchanged pixel whose
+ *                    prior code is 0 (black), in place of the lowest hold code
+ *                    (a panel whose held black fades gets a top-up pulse that
+ *                    ends on K). 0xFF none
+ *   [6] rect_align   x and w of a RECT write are multiples of this; 0 = 8.
+ *                    A multiple of the scheme's pixels per byte.
+ * A tail may end after mode_flags; a missing field reads as its "none".
+ * Later versions only append. A mode without a version-1 tail has no flags:
+ * it takes no rectangle. */
+#define OD_DRIVE_MODE_EXT_VERSION    1u
+#define OD_DRIVE_MODE_EXT_OFF_FLAGS  1u
+#define OD_DRIVE_MODE_EXT_OFF_BUDGET 2u
+#define OD_DRIVE_MODE_EXT_OFF_SCRUB  3u
+#define OD_DRIVE_MODE_EXT_OFF_HOLD   4u
+#define OD_DRIVE_MODE_EXT_OFF_HELD_K 5u
+#define OD_DRIVE_MODE_EXT_OFF_ALIGN  6u
+#define OD_DRIVE_MODE_HELD_K_NONE    0xFFu
+#define OD_DRIVE_MODE_SCRUB_NONE     0xFFu
+#define OD_DRIVE_MODE_RECT_ALIGN_DEFAULT 8u
+
+/* display_mode tail mode_flags @bits DriveModeFlags (since 2.9). */
+#define OD_DRIVE_MODE_FLAG_EXPERIMENTAL (1u << 0) /* @doc "host only: not a stock mode; offer it as experimental." */
+#define OD_DRIVE_MODE_FLAG_AREA      (1u << 1) /* @doc "takes a RECT: the mode's waveform drives every pixel in the rectangle to its target and nothing outside it. No prior on the wire. Declare it only where the controller refreshes just the window (UC81xx partial window, IT8951 DPY_AREA); most SPI controllers refresh the whole panel from RAM." */
+#define OD_DRIVE_MODE_FLAG_FAST      (1u << 2) /* @doc "takes a RECT with a differential waveform (DU, A2, fast LUTs) that draws against the prior. A sequence mode streams the rectangle's old plane, then its new plane, and its sequence makes old == new outside the window, so a whole-panel refresh leaves the rest alone. On a built-in controller (0xB3) no old plane is sent: the controller's record of the glass is used, and asked for when lost (protocol 0x0085 THE ASK); there FAST also marks a whole-frame write as needing that record." */
+
+/* display_mode lut_slot[] on a display_controller (0xB3) display (since 2.9). */
+#define OD_DRIVE_NATIVE_LOAD_STATE   0xFEu /* @doc "lut_slot[0]: draw nothing; the frame becomes the controller's record of what the glass shows (sent when the device asks, protocol 0x0085 THE ASK)." */
+#define OD_DRIVE_NATIVE_NONE         0xFFu /* @doc "lut_slot[1]: no waveform before lut_slot[0]." */
 
 /** @struct DisplayLutHead  @packet 0xAF  @repeatable max=8  @since 1.6
  *  @doc "HEAD of a display_lut packet: one waveform slot AT ITS REAL SIZE
@@ -1500,7 +1594,9 @@ OD_STATIC_ASSERT(sizeof(struct DisplayLutHead) == 4, "DisplayLutHead wire size")
 
 /** @struct DisplayCalibrationHead  @packet 0xB0  @repeatable max=32  @since 1.6
  *  @doc "HEAD of a display_calibration packet: the renderable palette of one
- *  multi-pass mode. Body = this 4-byte head + entry_count repetitions of
+ *  mode -- a multi-pass mode, or (since 2.10) a single-pass mode whose frame
+ *  codes have a measured appearance that replaces the host's built-in palette
+ *  for that scheme. Body = this 4-byte head + entry_count repetitions of
  *  DisplayCalibrationEntry (8 B each). HOST-ONLY: the device skips this packet;
  *  it exists so a host image pipeline can quantise against real measured
  *  colour. Encoding and measurement live in ONE packet deliberately: a
@@ -1520,7 +1616,7 @@ OD_STATIC_ASSERT(sizeof(struct DisplayCalibrationHead) == 4, "DisplayCalibration
  *  do NOT apply display_panel.code_map to them (doing so swaps yellow and red
  *  on BWRY glass)." */
 struct DisplayCalibrationEntry {
-    uint16_t codes;           /**< @endian le @doc "packed panel codes, LSB-first: 2-bit codes with pass p in bits [2p+1:2p] (16 bits cover the 8-pass maximum), or, when cal_flags has OD_DRIVE_CAL_FLAG_CODES_3BIT, 3-bit codes with pass p in bits [3p+2:3p] (at most 5 passes; bit 15 zero)." */
+    uint16_t codes;           /**< @endian le @doc "packed panel codes, LSB-first: 2-bit codes with pass p in bits [2p+1:2p] (16 bits cover the 8-pass maximum), or, when cal_flags has OD_DRIVE_CAL_FLAG_CODES_3BIT, 3-bit codes with pass p in bits [3p+2:3p] (at most 5 passes; bit 15 zero), or, when cal_flags has OD_DRIVE_CAL_FLAG_CODES_4BIT (since 2.10), 4-bit codes with pass p in bits [4p+3:4p] (at most 4 passes)." */
     uint16_t lab_l;           /**< @endian le @doc "CIELAB L* x100, SIGNED int16 two's complement." */
     uint16_t lab_a;           /**< @endian le @doc "CIELAB a* x100, SIGNED int16 two's complement." */
     uint16_t lab_b;           /**< @endian le @doc "CIELAB b* x100, SIGNED int16 two's complement." */
@@ -1850,6 +1946,8 @@ OD_STATIC_ASSERT(sizeof(struct ActionInfoResponse) == 8, "ActionInfoResponse wir
 #define OD_MSD_STATUS_CONNECTION_REQUESTED (1u << 2) /* @doc "device is requesting a connection" */
 #define OD_MSD_STATUS_ENCRYPTION_ENABLED   (1u << 3) /* @doc "application-layer encryption active (encryption_enabled and non-zero master key)" */
 #define OD_MSD_STATUS_RESERVED_3           (1u << 3) /* @deprecated @doc "legacy name for OD_MSD_STATUS_ENCRYPTION_ENABLED (same bit)" */
+#define OD_MSD_STATUS_CLAIM_MODE           (1u << 2) /* @doc "firmware 3.x name of bit 2: the device is in claim mode" @since 2.12 */
+#define OD_MSD_STATUS_SESSION_REQUIRED     (1u << 3) /* @doc "firmware 3.x name of bit 3: the device is claimed, gated commands need a SEC2 session" @since 2.12 */
 #define OD_MSD_STATUS_MAIN_LOOP_COUNTER_SHIFT 4u     /* @doc "bits 4-7: free-running main-loop nibble counter (liveness)" */
 #define OD_MSD_STATUS_MAIN_LOOP_COUNTER_MASK  0xF0u  /* @doc "mask for the bits 4-7 main-loop counter nibble" */
 
