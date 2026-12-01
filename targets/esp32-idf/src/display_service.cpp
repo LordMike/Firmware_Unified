@@ -409,7 +409,9 @@ void initio(){
     initPassiveBuzzers();
     od_log_info("[initio] >> pwr_pin"); od_log_flush();
     if(globalConfig.system_config.pwr_pin != 0xFF){
-    od_hal_gpio_config_output(globalConfig.system_config.pwr_pin, false);
+    // Start with the rail off: LOW, or HIGH when the rail switch is active-low.
+    od_hal_gpio_config_output(globalConfig.system_config.pwr_pin,
+                              (globalConfig.system_config.device_flags & OD_DEVICE_FLAG_PWR_PIN_ACTIVE_LOW) != 0);
     }
     else{
         od_log_warn("Power pin not set");
