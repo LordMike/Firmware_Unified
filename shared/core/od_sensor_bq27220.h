@@ -35,6 +35,14 @@ void od_sensor_bq27220_poll(const struct od_config *cfg, uint32_t now_ms);
  * current is worse than none. */
 float od_sensor_bq27220_voltage_volts(void);
 
+/* Last good state of charge 0..100, or 0xFF when the gauge has not answered plausibly. Same
+ * cache and invalidation as the voltage. */
+uint8_t od_sensor_bq27220_soc(void);
+
+/* The charger state pin, read now: 1 charging, 0 not, -1 unknown (no state pin, or unreadable).
+ * Independent of the gauge: a board can have a charger without one. */
+int8_t od_sensor_bq27220_charging(const struct od_config *cfg);
+
 #ifdef __cplusplus
 }
 #endif

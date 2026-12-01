@@ -399,6 +399,12 @@ target_include_directories(od_sensor_bq27220_test PRIVATE ${CMAKE_CURRENT_LIST_D
 target_link_libraries(od_sensor_bq27220_test od_shared)
 add_test(NAME sensor_bq27220 COMMAND od_sensor_bq27220_test)
 
+# batt_low: per-chemistry thresholds, strikes, recovery, charging, the primary-cell latch and the
+# gauge percentage.
+add_executable(od_batt_low_test batt_low_test.c)
+target_link_libraries(od_batt_low_test od_shared)
+add_test(NAME batt_low COMMAND od_batt_low_test)
+
 # touch_gt911: the shared driver against a register-addressed fake part. The MSD expectations were
 # written from the donor's format comment BEFORE the packing code, because that comment is the only
 # normative description of the layout that exists and three independent hosts implement it.
