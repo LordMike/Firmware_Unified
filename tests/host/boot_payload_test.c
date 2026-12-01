@@ -172,6 +172,21 @@ int main(void)
         CHECK(od_setup_content_build(OD_SETUP_SCREEN_RESET, true, 0u, 1u, 3u, 3u, 0u, 0u,
                                      0u, 0u, 0u, &c));
         CHECK(c.n == 5u && strcmp(c.line[1], "FACTORY RESET") == 0);
+
+        CHECK(od_setup_content_build(OD_SETUP_SCREEN_LOW_BATTERY, true, 0u, 0x1A2B3Cu, 3u, 3u, 0u,
+                                     0u, 0u, 0u, 0u, &c));
+        CHECK(!c.qr && c.url[0] == '\0' && c.n == 5u && c.big == 1u);
+        CHECK(strcmp(c.line[1], "LOW BATTERY") == 0 && strcmp(c.line[2], "ID:  OD1A2B3C") == 0);
+        CHECK(strcmp(c.line[3], "Charge the battery.") == 0);
+        CHECK(od_setup_content_build(OD_SETUP_SCREEN_LOW_BATTERY, true, 1u, 0x1A2B3Cu, 3u, 3u, 0u,
+                                     0u, 0u, 0u, 0u, &c));
+        CHECK(strcmp(c.line[3], "Replace the battery.") == 0);
+        CHECK(od_setup_content_build(OD_SETUP_SCREEN_LOW_BATTERY, false, 0u, 0x1A2B3Cu, 3u, 3u, 0u,
+                                     0u, 0u, 0u, 0u, &c));
+        CHECK(!c.qr && c.n == 2u && c.big == 0u && strcmp(c.line[0], "LOW BATT") == 0);
+        CHECK(strcmp(c.line[1], "OD1A2B3C") == 0);
+        CHECK(!od_setup_content_build((enum od_setup_screen)5, true, 0u, 1u, 3u, 3u, 0u, 0u,
+                                      0u, 0u, 0u, &c));
         CHECK(!od_setup_content_build(OD_SETUP_SCREEN_NORMAL, true, 0u, 1u, 3u, 3u, 0u, 0u,
                                       0u, 0u, 0u, &c));
     }
