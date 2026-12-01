@@ -10,7 +10,6 @@
 #include "od_config_tlv.h"
 #include "od_hal_crypto.h"
 #include "od_config.h"
-#include "od_proto_29.h"
 #include "od_log.h"
 #include "od_sec2.h"
 #include "od_sec2_app.h"
@@ -37,9 +36,9 @@
 #define S2D_MIN       96u
 
 #define INSERT_LEN    (2u + S27_LEN)   /* [00][27][body] */
-/* 0x02 ManufacturerData: firmware_flags at 16 (structs 2.15; reserved[0] before). */
+/* 0x02 ManufacturerData: firmware_flags at byte 16. */
 #define S02_FW_FLAGS  16u
-OD_STATIC_ASSERT(offsetof(struct ManufacturerData, reserved) == S02_FW_FLAGS, "0x02 layout");
+OD_STATIC_ASSERT(offsetof(struct ManufacturerData, firmware_flags) == S02_FW_FLAGS, "0x02 layout");
 
 OD_STATIC_ASSERT(sizeof(struct SecurityConfig) == S27_LEN, "0x27 layout");
 OD_STATIC_ASSERT(sizeof(struct WifiConfig) >= S26_PW + S26_PW_LEN, "0x26 layout");
@@ -383,7 +382,7 @@ bool od_cfg_policy_read_only(void)
     const struct od_config *cfg = od_ident_app_config();
 
     return cfg != NULL && cfg->loaded &&
-           (cfg->manufacturer_data.reserved[0] & OD_FW_FLAG_CONFIG_READ_ONLY) != 0u;
+           (cfg->manufacturer_data.firmware_flags & OD_FW_FLAG_CONFIG_READ_ONLY) != 0u;
 }
 
 enum od_config_store_result od_cfg_policy_save(void *workspace, uint32_t workspace_cap,

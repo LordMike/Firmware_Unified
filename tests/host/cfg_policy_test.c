@@ -8,7 +8,6 @@
 #include "od_boot_payload.h"
 #include "od_cfg_policy.h"
 #include "od_config.h"
-#include "od_proto_29.h"
 #include "od_config_store.h"
 #include "od_config_tlv.h"
 #include "od_hal_nvs.h"
@@ -547,7 +546,7 @@ static uint32_t pkt02(uint8_t *p, uint8_t flags)
 {
     memset(p, 0, 2u + sizeof(struct ManufacturerData));
     p[1] = 0x02u;
-    p[2u + offsetof(struct ManufacturerData, reserved)] = flags;
+    p[2u + offsetof(struct ManufacturerData, firmware_flags)] = flags;
     return 2u + (uint32_t)sizeof(struct ManufacturerData);
 }
 
@@ -572,7 +571,7 @@ static void test_firmware_flags(void)
 
     CASE("with CONFIG_READ_ONLY in force every store is refused 0x02");
     g_live.loaded = true;
-    g_live.manufacturer_data.reserved[0] = OD_FW_FLAG_CONFIG_READ_ONLY;
+    g_live.manufacturer_data.firmware_flags = OD_FW_FLAG_CONFIG_READ_ONLY;
     CHECK(od_cfg_policy_read_only());
     n = frame_blob(pk, pkt02(pk, 0u), b);
     CHECK(save(b, n) == OD_ERR_CONFIG_READ_ONLY);

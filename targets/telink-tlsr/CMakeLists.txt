@@ -91,10 +91,6 @@ set(OD_PROFILE_TELINK
     # these tags' glass is 200 px, so only scale 1 can ever be drawn (17.6 KB of flash saved).
     OD_BOOT_LOGO_SIZES=1)
 
-# READ_IDENT fw_target 0x06 is provisional (docs/PROTOCOL_CHANGES_3.0.md). The canonical
-# OD_IDENT_TARGET_TELINK belongs in ../opendisplay-protocol; until it is there the number is
-# named here only.
-set(OD_IDENT_TARGET_TELINK 0x06)
 
 # ---- SDK sources (everything the ble_sample project compiles, minus its vendor/ app) ----
 file(GLOB_RECURSE SDK_SOURCES
@@ -153,7 +149,7 @@ set(OD_TLSR_TARGET_SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/../../third_party/qrcode/qrcode.c")
 
 set(OD_DEFS ${OD_PROFILE_TELINK}
-    OD_IDENT_TARGET=${OD_IDENT_TARGET_TELINK}
+    OD_IDENT_TARGET=OD_IDENT_TARGET_TELINK
     OD_FW_MAJOR=${OD_FW_MAJOR} OD_FW_MINOR=${OD_FW_MINOR} OD_FW_PATCH=${OD_FW_PATCH}
     OD_BUILD_ID="${OD_BUILD_ID}")
 set(OD_FORCE_INCLUDE -include "${CMAKE_CURRENT_LIST_DIR}/libc/include/od_tlsr_compat.h")

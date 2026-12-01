@@ -138,5 +138,19 @@ int main(void)
     g_sec_flags = (uint8_t)(OD_IDENT_FLAG_SEC_V2 | OD_IDENT_FLAG_CLAIMED);
     ident();
     CHECK(g_rsp[5] == (OD_IDENT_FLAG_CONFIG_DRIVEN | OD_IDENT_FLAG_SEC_V2 | OD_IDENT_FLAG_CLAIMED));
+    g_sec_flags = 0u;
+
+    CASE("proto_minor 9: the display meets the standard (SECTION 11)");
+    CHECK(g_rsp[2] == 9u);
+
+    CASE("a read-only config reports max_config 0");
+    g_cfg.loaded = true;
+    g_cfg.manufacturer_data.firmware_flags = OD_FW_FLAG_CONFIG_READ_ONLY;
+    ident();
+    CHECK(g_rsp[6] == 0u && g_rsp[7] == 0u);
+    g_cfg.manufacturer_data.firmware_flags = 0u;
+    ident();
+    CHECK(g_rsp[6] == (4000u & 0xFFu) && g_rsp[7] == (4000u >> 8));
+    memset(&g_cfg, 0, sizeof g_cfg);
     return OD_CHECK_REPORT("ident");
 }

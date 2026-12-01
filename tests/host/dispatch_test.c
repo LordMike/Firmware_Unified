@@ -19,7 +19,6 @@
 #include "od_pipe.h"
 #include "od_config.h"
 #include "od_config_read.h"
-#include "od_proto_29.h"
 #include "od_reply.h"
 #include "od_sec2.h"
 #include "od_sec2_app.h"
@@ -725,7 +724,7 @@ static void test_config_read_only(void)
         CASE("CONFIG_READ_ONLY in force: config writes are refused 0x02 before any handler");
         setup(false, false);
         g_live_cfg.loaded = true;
-        g_live_cfg.manufacturer_data.reserved[0] = OD_FW_FLAG_CONFIG_READ_ONLY;
+        g_live_cfg.manufacturer_data.firmware_flags = OD_FW_FLAG_CONFIG_READ_ONLY;
         CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_HANDLER_NACK);
         CHECK(g_handler_calls == 0u);
         (void)od_txq_process();
@@ -740,7 +739,7 @@ static void test_config_read_only(void)
 
         CASE("without the flag the same frame reaches its handler");
         setup(false, false);
-        g_live_cfg.manufacturer_data.reserved[0] = 0u;
+        g_live_cfg.manufacturer_data.firmware_flags = 0u;
         CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_ACCEPTED);
         CHECK(g_handler_calls == 1u);
     }
