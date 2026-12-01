@@ -4,6 +4,11 @@
  "mode": "colour16",
  "source": "i1Pro sweep 2026-11-18, en05_ep397yr_uart/host/results/bwry/greens_20261118/states_35.csv",
  "raw_codes": true,
+ "absolute_white_d50": [
+  65.02,
+  -1.77,
+  1.23
+ ],
  "entries": [
   {
    "index": 0,

@@ -547,7 +547,8 @@ def assemble(key: int, base: str, pkts, modes, luts, *, budget: int, family: int
     for idx, fn in sorted((cals or {}).items()):
         pal = json.loads((PANELS / fn).read_text())
         entries = [(tuple(e["codes"]), tuple(e["lab"])) for e in pal["entries"]]
-        out_pkts.append((0xB0, P.cal_body(idx, entries, pal["measured"], code_bits=pal["code_bits"])))
+        out_pkts.append((0xB0, P.cal_body(idx, entries, pal["measured"], code_bits=pal["code_bits"],
+                                          abs_white=P.palette_abs_white(pal))))
         cal_meta.append({"mode_index": idx, "palette": fn, "entries": len(entries),
                          "code_bits": pal["code_bits"], "measured": pal["measured"]})
     if compress:
