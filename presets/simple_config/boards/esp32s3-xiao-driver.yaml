@@ -1,0 +1,38 @@
+index: 38
+name: "Seeed XIAO ePaper Driver Board ESP32-S3"
+target: "esp32"
+connector_pins: [24]
+install:
+  type: "esp32"
+  board: "s3-n8r8"
+  firmwareLetter: "O"
+  githubRepo: "https://github.com/OpenDisplay/Firmware_Unified"
+system_config:
+  ic_type: 2
+  communication_modes: 0x01
+  device_flags: 0x00
+  pwr_pin: 0xff
+manufacturer_data:
+  manufacturer_id: 1
+  board_type: 2
+  board_revision: 1
+display:
+  reset_pin: 1
+  busy_pin: 3  # D2 on the Driver Board (D5 on the Breakout Board)
+  dc_pin: 4
+  cs_pin: 2
+  data_pin: 9
+  clk_pin: 7
+  transmission_modes: 25
+power_defaults:
+  battery_sense_pin: 0xff
+  battery_sense_enable_pin: 0xff
+  voltage_scaling_factor: 0x00
+led:
+  - instance_number: 0x00
+    led_type: 0
+    led_1_r: 21
+    led_2_g: 21
+    led_3_b: 21
+    led_4: 0x00
+    led_flags: 0x00

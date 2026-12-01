@@ -20,6 +20,9 @@ required for now: a version without one is released with notes that say so.
   `faster_warm`, `partialcool` and `colour24` (ESP32 and Nordic), and the 7.5in BW `gray4`.
   Each is flagged EXPERIMENTAL and runs only inside its 15-30 C window; mode 0 stays the stock
   full. `docs/REFRESH_MODES.md` § "Published in drive_presets.json" lists what is left out where.
+- Simple-config board presets for the Seeed ePaper Driver Board for XIAO (nRF52840, nRF54L15,
+  ESP32-C3/C6/S3). It has BUSY on D2; the existing XIAO presets are for the Breakout Board
+  (BUSY on D5), which timed out after every refresh on a Driver Board (#141).
 
 ### Changed
 
