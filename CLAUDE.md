@@ -23,8 +23,8 @@ A reviewer reads every line of the diff. Keep it to lines that need reading.
   stay out of the repository. Do not add new files under `docs/` unless the user asks for one.
 - **Do not record progress in this file.** It holds rules, not status. Change it only when the
   user asks.
-- **`CHANGELOG.md`:** one line under `[Unreleased]` for a change a user would notice. Nothing for
-  refactors, tests, CI or docs.
+- **`CHANGELOG.md`:** do not edit it. The maintainer writes it; put what a user would notice in
+  the PR description.
 - **Generated files** (`presets/generated/*`, generated JSON under `panels/`, the committed
   `targets/efr32bg22-slc/autogen/`) change only when their source changed, and are regenerated
   with the tool, never hand-edited. A PR that regenerates must not carry unrelated regenerated
