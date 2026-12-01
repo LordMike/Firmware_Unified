@@ -32,7 +32,9 @@ od_cmd_result_t od_xfer_direct_start(const od_cmd_ctx_t *ctx, od_span_t body)
     uint32_t expected;
     const uint8_t ack[] = { RESP_ACK, RESP_DIRECT_WRITE_START_ACK };
 
-    if (ctx == NULL || !od_span_valid(body) || body.n > UINT32_MAX) {
+    /* 1-3 bytes are neither the plain START nor a compressed header. */
+    if (ctx == NULL || !od_span_valid(body) || body.n > UINT32_MAX
+        || (body.n > 0u && body.n < 4u)) {
         od_xfer_log_start_refused("Direct write", OD_XFER_START_MALFORMED, -1, false);
         od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_START_ACK);
         return OD_CMD_NACK;
@@ -56,6 +58,11 @@ od_cmd_result_t od_xfer_direct_start(const od_cmd_ctx_t *ctx, od_span_t body)
     }
     if (panel.geometry.layout == OD_COLOR_LAYOUT_SPLIT_HALVES && !split_halves_ok(&panel)) {
         od_xfer_log_start_refused("Direct write", OD_XFER_START_SPLIT_LAYOUT, -1, true);
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_START_ACK);
+        return OD_CMD_NACK;
+    }
+    if (compressed && !panel.compression_ok) {
+        od_xfer_log_start_refused("Direct write", OD_XFER_START_COMPRESSION_OFF, -1, false);
         od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_START_ACK);
         return OD_CMD_NACK;
     }
@@ -170,11 +177,16 @@ od_cmd_result_t od_xfer_direct_data_impl(const od_cmd_ctx_t *ctx, od_span_t body
     const uint8_t ack[] = { RESP_ACK, RESP_DIRECT_WRITE_DATA_ACK };
 
     if (!od_xfer_owner_matches(ctx)) {
+        /* Another link's transfer: refuse this sender, leave the owner's transfer running. */
         od_xfer_log_owner_mismatch(CMD_DIRECT_WRITE_DATA);
-        return OD_CMD_OK;
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_DATA_ACK);
+        return OD_CMD_NACK;
     }
     if (body.n == 0u) {
-        return OD_CMD_OK;
+        od_xfer_fail_active(OD_XFER_TERM_EMPTY_DATA, "DATA", -1, state->written_bytes, 0u,
+                            OD_XFER_ABORT_STREAM_FAILED, false);
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_DATA_ACK);
+        return OD_CMD_NACK;
     }
     if (body.n > UINT32_MAX) {
         od_xfer_fail_active(OD_XFER_TERM_SIZE_EXCEEDED, "DATA", -1, 0u, UINT32_MAX,
@@ -321,7 +333,8 @@ od_cmd_result_t od_xfer_direct_end_impl(const od_cmd_ctx_t *ctx, od_span_t body)
 
     if (!od_xfer_owner_matches(ctx)) {
         od_xfer_log_owner_mismatch(CMD_DIRECT_WRITE_END);
-        return OD_CMD_OK;
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_END_ACK);
+        return OD_CMD_NACK;
     }
     if (state->compressed) {
         const od_xfer_stream_result_t result = od_xfer_stream_push(od_span_none(), true);
@@ -332,8 +345,7 @@ od_cmd_result_t od_xfer_direct_end_impl(const od_cmd_ctx_t *ctx, od_span_t body)
             od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_END_ACK);
             return OD_CMD_NACK;
         }
-    } else if (state->geometry.layout == OD_COLOR_LAYOUT_CONTROLLER_PLANES
-               && state->written_bytes != state->expected_bytes) {
+    } else if (state->written_bytes != state->expected_bytes) {
         od_xfer_fail_active(OD_XFER_TERM_INCOMPLETE, "END", -1, 0u, 0u,
                             OD_XFER_ABORT_INCOMPLETE, false);
         od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_END_ACK);

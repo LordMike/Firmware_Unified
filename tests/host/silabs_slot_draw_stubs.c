@@ -8,6 +8,7 @@
 #include "od_imgstore.h"
 #include "opendisplay_pipe.h"
 #include "opendisplay_ble.h"
+#include "od_cfg_index.h"
 #include "em_cmu.h"
 #include "em_system.h"
 #include "sl_sleeptimer.h"
@@ -36,6 +37,15 @@ bool od_hal_radio_tag_is_live(od_origin_t origin, uint32_t tag)
 void od_txq_app_dropped(const od_reply_t *rp, uint16_t len, od_radio_result_t why)
 {
     (void)rp; (void)len; (void)why;
+}
+
+/* The boot renderer's GRAY4 map reader (od_cfg_index.c); the slot draw never renders a boot
+ * screen. */
+void od_cfg_gray4_code_map(uint8_t instance, uint16_t panel_ic, uint8_t out[4])
+{
+    static const uint8_t base[4] = { 3u, 1u, 2u, 0u };
+    (void)instance; (void)panel_ic;
+    memcpy(out, base, 4u);
 }
 
 bool od_cmd_flash_take_arm(uint8_t *slot_out) { (void)slot_out; return false; }

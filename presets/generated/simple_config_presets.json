@@ -56,7 +56,7 @@
    "sleep_timeout_ms",
    "tx_power"
   ],
-  "default_transmission_modes": 10
+  "default_transmission_modes": 9
  },
  "boards": [
   {

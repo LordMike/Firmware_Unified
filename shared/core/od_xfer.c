@@ -257,6 +257,7 @@ static const char *start_cause_text(od_xfer_start_cause_t cause)
     case OD_XFER_START_ZERO_SIZE: return "zero declared size";
     case OD_XFER_START_SIZE_MISMATCH: return "declared size mismatch";
     case OD_XFER_START_NEEDS_MIGRATION: return "config has no drive packets";
+    case OD_XFER_START_COMPRESSION_OFF: return "compression not enabled in config";
     case OD_XFER_START_OK: return "accepted";
     }
     return "";
@@ -350,6 +351,7 @@ static const char *terminal_cause_text(od_xfer_terminal_cause_t cause)
     case OD_XFER_TERM_FRAME_SIZE: return "frame exceeds negotiated size";
     case OD_XFER_TERM_REORDER_FULL: return "reorder queue full";
     case OD_XFER_TERM_SEQUENCE_WINDOW: return "sequence outside negotiated window";
+    case OD_XFER_TERM_EMPTY_DATA: return "empty data frame";
     }
     return "invalid internal buffer";
 }
@@ -1071,7 +1073,9 @@ od_cmd_result_t od_xfer_data(const od_cmd_ctx_t *ctx, od_span_t body)
     case OD_XFER_PIPE_FULL:
     case OD_XFER_PIPE_PARTIAL:
     case OD_XFER_FATAL:
-        return OD_CMD_OK;
+        /* No direct-write transfer to continue. A PIPE transfer is not touched. */
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_DATA_ACK);
+        return OD_CMD_NACK;
     }
     return OD_CMD_NACK;
 }
@@ -1096,7 +1100,9 @@ od_cmd_result_t od_xfer_end(const od_cmd_ctx_t *ctx, od_span_t body)
     case OD_XFER_PIPE_FULL:
     case OD_XFER_PIPE_PARTIAL:
     case OD_XFER_FATAL:
-        return OD_CMD_OK;
+        /* No direct-write transfer to continue. A PIPE transfer is not touched. */
+        od_xfer_reply_simple_error(ctx, RESP_DIRECT_WRITE_END_ACK);
+        return OD_CMD_NACK;
     }
     return OD_CMD_NACK;
 }

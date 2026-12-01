@@ -97,7 +97,7 @@ For board B, display D, power P on a 3.x firmware, in this packet order:
 3. 0x04 = P.power_option; if `power_mode` is not 2 (USB), every field of `compose.power_overlay`
    that B.power_defaults sets replaces P's.
 4. 0x20 = `aux_pin_1..6` 0xFF, then the drive data's `frame_layout`, then D.display, then
-   B.display (B wins: pins and rotation); `transmission_modes` = B's, else D's, else 10;
+   B.display (B wins: pins and rotation); `transmission_modes` = B's, else D's, else 9;
    `instance_number` 0, `display_technology` 1, `panel_ic_type` = `drive.<class>.panel_ic_type`.
 5. B's repeatable packets, in ascending id order: 0x21, 0x23, 0x24, 0x25, 0x28, 0x29, 0x2A,
    0x2B; then 0x2C data_extended (the setup tool fills names; the checks use empty strings).
@@ -127,7 +127,7 @@ changed field bumps `schema_version`.
     "bg22": {"class": "bg22", "config_cap": 3120, "firmware": "Firmware_Unified efr32bg22-slc"}
   },
   "compose": {"packet_order": "…", "power_overlay": ["battery_sense_pin", "…"],
-              "default_transmission_modes": 10},
+              "default_transmission_modes": 9},
   "boards": [{                       // ascending index
     "id": "m3-pro-silabs", "index": 16, "name": "…", "target": "bg22",
     "drive_class": "bg22", "config_cap": 3120, "connector_pins": [24],

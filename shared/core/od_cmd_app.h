@@ -10,7 +10,8 @@
  * sees it.
  *
  * EVERY TARGET IMPLEMENTS EVERY HOOK DECLARED HERE. A capability a target lacks still gets a
- * definition, which returns OD_CMD_UNKNOWN and answers nothing -- unless the protocol defines an
+ * definition, which returns OD_CMD_UNKNOWN and answers nothing itself (od_dispatch then sends
+ * [FF][cmd_lo]) -- unless the protocol defines an
  * explicit unsupported response. Promoted subsystems leave this surface and route directly to
  * their shared state machine; capability policy then lives with that machine.
  *

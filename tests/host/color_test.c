@@ -343,6 +343,16 @@ static void frame_layout_rules(void)
   d = layout_display(16u, 5u, OD_COLOR_SCHEME_BWRY);
   d.row_order = OD_ROW_ORDER_INTERLEAVE;     /* odd height */
   CHECK(od_color_frame_layout(&d, OD_COLOR_SCHEME_BWRY, &L) == OD_COLOR_BAD_LAYOUT);
+  d = layout_display(18u, 4u, OD_COLOR_SCHEME_BWRY);
+  d.row_order = OD_ROW_ORDER_INTERLEAVE;     /* 18 x 2 bits: a row ends mid-byte */
+  CHECK(od_color_frame_layout(&d, OD_COLOR_SCHEME_BWRY, &L) == OD_COLOR_BAD_LAYOUT);
+  d = layout_display(20u, 4u, OD_COLOR_SCHEME_BWRY);
+  d.row_order = OD_ROW_ORDER_INTERLEAVE;     /* 20 x 2 bits = 5 bytes */
+  CHECK(od_color_frame_layout(&d, OD_COLOR_SCHEME_BWRY, &L) == OD_COLOR_OK);
+  d = layout_display(36u, 4u, OD_COLOR_SCHEME_BWRY);
+  d.frame_split = OD_FRAME_SPLIT_HALVES;
+  d.row_order = OD_ROW_ORDER_INTERLEAVE;     /* part_width 18: each part's row ends mid-byte */
+  CHECK(od_color_frame_layout(&d, OD_COLOR_SCHEME_BWRY, &L) == OD_COLOR_BAD_LAYOUT);
   d = layout_display(16u, 4u, OD_COLOR_SCHEME_BWR);
   d.frame_split = OD_FRAME_SPLIT_HALVES;     /* split of a two-plane scheme */
   CHECK(od_color_frame_layout(&d, OD_COLOR_SCHEME_BWR, &L) == OD_COLOR_BAD_LAYOUT);

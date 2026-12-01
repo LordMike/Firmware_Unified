@@ -31,6 +31,19 @@ static uint8_t g_bwr_primary_color;
 static uint8_t g_bwr_secondary_color;
 static uint8_t g_gray4_plane[2][4];
 static uint8_t g_gray4_direct[4];
+static bool g_gray4_map_set;     /* the 0xB1 carries OD_PANEL_FLAG_GRAY4_MAP */
+static uint8_t g_gray4_map[4];
+
+/* The config-index reader (od_cfg_index.c, tested in cfg_index_test.c), faked: the standard
+ * fallback unless the test sets a flagged 0xB1 map. */
+void od_cfg_gray4_code_map(uint8_t instance, uint16_t panel_ic, uint8_t out[4])
+{
+  static const uint8_t v2[4] = { 3u, 2u, 1u, 0u };
+  static const uint8_t base[4] = { 3u, 1u, 2u, 0u };
+  (void)instance;
+  memcpy(out, g_gray4_map_set ? g_gray4_map
+              : (panel_ic == 0x0028u || panel_ic == 0x0048u) ? v2 : base, 4u);
+}
 
 /* The primary plane of a 1-segment frame, kept so a test can look at the picture itself. */
 #define CAP_MAX (800u * 480u / 8u)
@@ -69,6 +82,8 @@ static void reset_fake(void)
   g_bwr_secondary_color = 0u;
   memset(g_gray4_plane, 0xff, sizeof(g_gray4_plane));
   memset(g_gray4_direct, 0xff, sizeof(g_gray4_direct));
+  g_gray4_map_set = false;
+  memset(g_gray4_map, 0, sizeof(g_gray4_map));
   memset(g_cap, 0xff, sizeof(g_cap));
   g_cap_pitch = 0;
   g_cap_rows = 0;
@@ -421,6 +436,23 @@ int main(void)
   assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][0] == 1u);
   assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][1] == 1u);
   assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][2] == 0u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][3] == 0u);
+
+  /* With OD_PANEL_FLAG_GRAY4_MAP the 0xB1 code_map replaces the fallback, level by level. */
+  reset_fake();
+  make_case(&cfg, &sec, 400, 300, OD_COLOR_SCHEME_GRAY4);
+  cfg.displays[0].panel_ic_type = 0x0048u;
+  g_gray4_map_set = true;
+  g_gray4_map[0] = 2u; g_gray4_map[1] = 0u; g_gray4_map[2] = 3u; g_gray4_map[3] = 1u;
+  assert(render(&cfg, &sec, row, sizeof(row), qr, sizeof(qr)));
+  assert(g_begin_planes == 2 && g_writes == 600);
+  assert(g_gray4_plane[OD_BOOT_PLANE_PRIMARY][0] == 0u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_PRIMARY][1] == 0u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_PRIMARY][2] == 1u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_PRIMARY][3] == 1u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][0] == 1u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][1] == 0u);
+  assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][2] == 1u);
   assert(g_gray4_plane[OD_BOOT_PLANE_SECOND][3] == 0u);
 
   /* A direct packed-2bpp target consumes logical gray levels, not the bb_epaper

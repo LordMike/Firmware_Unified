@@ -325,6 +325,7 @@ static void setup(void)
     g_panel.width = 16u;
     g_panel.height = 2u;
     g_panel.partial_enabled = true;
+    g_panel.compression_ok = true;
     g_panel_info_ok = true;
     g_begin_ok = true;
     g_refresh_call_ok = true;
@@ -391,27 +392,31 @@ static void test_raw_direct(void)
     od_cmd_ctx_t crosslink = od_test_cmd_ctx((od_reply_t){ OD_ORIGIN_LAN_PLAIN, OWNER.tag },
                                              &g_reservation, 2u, false);
     od_reply_t recorded_owner;
-    uint8_t tolerated[3] = { 1u, 2u, 3u };
     uint8_t data[6] = { 10u, 11u, 12u, 13u, 14u, 15u };
     uint8_t end[5] = { 1u, 0xAAu, 0xBBu, 0xCCu, 0xDDu };
 
     CASE("raw direct offsets owner and overrun");
     setup();
     g_pipe_active = true;
-    CHECK(od_xfer_direct_start(&owner, od_span_make(tolerated, sizeof tolerated)) == OD_CMD_OK);
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
     CHECK(g_prepare_start_calls == 1u);
     CHECK(!g_pipe_active && g_pipe_cancel_calls == 1u);
     CHECK(od_xfer_owner(&recorded_owner) && recorded_owner.origin == OWNER.origin
           && recorded_owner.tag == OWNER.tag);
     CHECK(g_begin_full_calls == 1u && g_reply_n == 1u && !g_replies[0].plain);
-    CHECK(od_xfer_data(&other, od_span_make(data, 2u)) == OD_CMD_OK);
-    CHECK(g_write_calls == 0u && g_reply_n == 1u);
-    CHECK(od_xfer_data(&stale, od_span_make(data, 2u)) == OD_CMD_OK);
-    CHECK(g_write_calls == 0u && g_reply_n == 1u);
-    CHECK(od_xfer_data(&crosslink, od_span_make(data, 2u)) == OD_CMD_OK);
-    CHECK(g_write_calls == 0u && g_reply_n == 1u);
-    CHECK(od_xfer_data(&owner, od_span_none()) == OD_CMD_OK);
-    CHECK(g_write_calls == 0u && g_reply_n == 1u);
+    /* A non-owner is refused [FF][71] and the owner's transfer keeps running. */
+    CHECK(od_xfer_data(&other, od_span_make(data, 2u)) == OD_CMD_NACK);
+    CHECK(g_write_calls == 0u && g_reply_n == 2u && g_replies[1].refusal
+          && g_replies[1].len == 2u && g_replies[1].bytes[0] == RESP_NACK
+          && g_replies[1].bytes[1] == RESP_DIRECT_WRITE_DATA_ACK);
+    CHECK(od_xfer_data(&stale, od_span_make(data, 2u)) == OD_CMD_NACK);
+    CHECK(g_write_calls == 0u && g_reply_n == 3u);
+    CHECK(od_xfer_data(&crosslink, od_span_make(data, 2u)) == OD_CMD_NACK);
+    CHECK(g_write_calls == 0u && g_reply_n == 4u);
+    CHECK(od_xfer_end(&other, od_span_none()) == OD_CMD_NACK);
+    CHECK(g_reply_n == 5u && g_replies[4].bytes[0] == RESP_NACK
+          && g_replies[4].bytes[1] == RESP_DIRECT_WRITE_END_ACK);
+    CHECK(od_xfer_active() && g_abort_calls == 0u);
     CHECK(od_xfer_data(&owner, od_span_make(data, sizeof data)) == OD_CMD_OK);
     CHECK(g_write_calls == 1u && g_offsets[0] == 0u && g_lengths[0] == 4u);
     CHECK(g_written_n == 4u);
@@ -419,8 +424,34 @@ static void test_raw_direct(void)
     CHECK(g_barrier_calls == 1u && g_refresh_calls == 1u && !od_xfer_active());
     CHECK(!od_xfer_owner(&recorded_owner));
     CHECK(g_etag == 0xAABBCCDDu);
-    CHECK(g_reply_n == 4u && !g_replies[1].plain && !g_replies[2].plain
-          && !g_replies[3].plain);
+    CHECK(g_reply_n == 8u && !g_replies[5].plain && !g_replies[6].plain
+          && !g_replies[7].plain);
+
+    CASE("zero-length DATA is refused and aborts the transfer");
+    setup();
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
+    CHECK(od_xfer_data(&owner, od_span_none()) == OD_CMD_NACK);
+    CHECK(!od_xfer_active() && g_abort_calls == 1u && g_write_calls == 0u);
+    CHECK(g_reply_n == 2u && g_replies[1].bytes[0] == RESP_NACK
+          && g_replies[1].bytes[1] == RESP_DIRECT_WRITE_DATA_ACK);
+
+    CASE("DATA and END with no transfer are refused");
+    setup();
+    CHECK(od_xfer_data(&owner, od_span_make(data, 2u)) == OD_CMD_NACK);
+    CHECK(od_xfer_end(&owner, od_span_none()) == OD_CMD_NACK);
+    CHECK(g_write_calls == 0u && g_refresh_calls == 0u && g_reply_n == 2u);
+    CHECK(g_replies[0].bytes[0] == RESP_NACK
+          && g_replies[0].bytes[1] == RESP_DIRECT_WRITE_DATA_ACK);
+    CHECK(g_replies[1].bytes[0] == RESP_NACK
+          && g_replies[1].bytes[1] == RESP_DIRECT_WRITE_END_ACK);
+
+    CASE("DATA from a link whose transfer another START replaced is refused");
+    setup();
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
+    CHECK(od_xfer_direct_start(&other, od_span_none()) == OD_CMD_OK);
+    CHECK(od_xfer_data(&owner, od_span_make(data, 2u)) == OD_CMD_NACK);
+    CHECK(g_write_calls == 0u && od_xfer_active());
+    CHECK(od_xfer_owner(&recorded_owner) && recorded_owner.origin == OTHER.origin);
 }
 
 static void test_transfer_logging(void)
@@ -492,13 +523,28 @@ static void test_start_boundaries(void)
     uint8_t body[5] = { 4u, 0u, 0u, 0u, 0x18u };
     size_t n;
 
-    CASE("direct START lengths zero through three are raw");
-    for (n = 0u; n <= 3u; ++n) {
+    CASE("direct START with no payload is raw");
+    setup();
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
+    CHECK(g_begin_full_calls == 1u && g_write_calls == 0u);
+    od_xfer_reset();
+
+    CASE("direct START with one to three payload bytes is refused");
+    for (n = 1u; n <= 3u; ++n) {
         setup();
-        CHECK(od_xfer_direct_start(&owner, od_span_make(body, n)) == OD_CMD_OK);
-        CHECK(g_begin_full_calls == 1u && g_write_calls == 0u);
-        od_xfer_reset();
+        CHECK(od_xfer_direct_start(&owner, od_span_make(body, n)) == OD_CMD_NACK);
+        CHECK(g_begin_full_calls == 0u && !od_xfer_active());
+        CHECK(g_reply_n == 1u && g_replies[0].len == 2u && g_replies[0].bytes[0] == RESP_NACK
+              && g_replies[0].bytes[1] == RESP_DIRECT_WRITE_START_ACK);
     }
+
+    CASE("compressed START is refused when transmission_modes enables no compression");
+    setup();
+    g_panel.compression_ok = false;
+    CHECK(od_xfer_direct_start(&owner, od_span_make(body, 4u)) == OD_CMD_NACK);
+    CHECK(g_begin_full_calls == 0u && !od_xfer_active());
+    CHECK(g_reply_n == 1u && g_replies[0].len == 2u && g_replies[0].bytes[0] == RESP_NACK);
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
 
     CASE("direct START lengths four and five defer truncation to END");
     for (n = 4u; n <= 5u; ++n) {
@@ -658,6 +704,17 @@ static void test_controller_planes_incomplete(void)
     CHECK(od_xfer_end(&owner, od_span_none()) == OD_CMD_NACK);
     CHECK(g_abort_calls == 1u && g_abort_reasons[0] == OD_XFER_ABORT_INCOMPLETE);
     CHECK(!od_xfer_active() && g_replies[g_reply_n - 1u].refusal);
+
+    CASE("one-plane short frame at END is refused, not refreshed");
+    setup();
+    CHECK(g_panel.geometry.layout != OD_COLOR_LAYOUT_CONTROLLER_PLANES);
+    CHECK(od_xfer_direct_start(&owner, od_span_none()) == OD_CMD_OK);
+    CHECK(od_xfer_data(&owner, od_span_make(short_planes, 3u)) == OD_CMD_OK);
+    CHECK(od_xfer_end(&owner, od_span_none()) == OD_CMD_NACK);
+    CHECK(g_refresh_calls == 0u && g_abort_calls == 1u
+          && g_abort_reasons[0] == OD_XFER_ABORT_INCOMPLETE);
+    CHECK(!od_xfer_active() && g_replies[g_reply_n - 1u].refusal
+          && g_replies[g_reply_n - 1u].bytes[1] == RESP_DIRECT_WRITE_END_ACK);
 }
 
 static void make_partial_start(uint8_t out[17], uint8_t flags, uint32_t old_etag,
@@ -944,7 +1001,7 @@ static void test_stored_refresh_keeps_displayed_etag(void)
     CASE("stored (preload) END keeps the displayed etag");
     setup();
     g_refresh_stores = true;
-    CHECK(od_xfer_direct_start(&owner, od_span_make(start, sizeof start)) == OD_CMD_OK);
+    CHECK(od_xfer_direct_start(&owner, od_span_make(start, 0u)) == OD_CMD_OK);
     CHECK(od_xfer_data(&owner, od_span_make(data, sizeof data)) == OD_CMD_OK);
     CHECK(od_xfer_end(&owner, od_span_make(end, sizeof end)) == OD_CMD_OK);
     CHECK(g_refresh_calls == 1u && !od_xfer_active());
@@ -952,7 +1009,7 @@ static void test_stored_refresh_keeps_displayed_etag(void)
 
     CASE("the next drawn END sets the etag again");
     setup();
-    CHECK(od_xfer_direct_start(&owner, od_span_make(start, sizeof start)) == OD_CMD_OK);
+    CHECK(od_xfer_direct_start(&owner, od_span_make(start, 0u)) == OD_CMD_OK);
     CHECK(od_xfer_data(&owner, od_span_make(data, sizeof data)) == OD_CMD_OK);
     CHECK(od_xfer_end(&owner, od_span_make(end, sizeof end)) == OD_CMD_OK);
     CHECK(g_etag == 0xAABBCCDDu);

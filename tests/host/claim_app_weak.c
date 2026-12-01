@@ -1,5 +1,6 @@
 /* claim_app_weak.c -- inert, WEAK defaults for the seams claim mode, the factory reset and the
- * config policy need (od_claim_app.h, od_hal_reset.h, od_sec2_app_display_busy), so every host
+ * config policy need (od_claim_app.h, od_hal_reset.h, od_sec2_app_display_busy,
+ * od_ident_app_config), so every host
  * test that links od_shared keeps linking. Host-only: weak symbols are a GCC/Clang feature and
  * never reach a target. A test that exercises one of these defines it itself (strong). */
 #include <stdbool.h>
@@ -28,6 +29,9 @@ WEAK bool od_claim_app_storage_purge(void) { return true; }
 WEAK uint8_t *od_claim_app_workspace(uint32_t *cap) { *cap = sizeof s_ws; return s_ws; }
 WEAK bool od_claim_app_workspace_busy(void) { return false; }
 WEAK void od_claim_app_config_changed(void) { }
+/* od_ident_app.h's seam, which od_cfg_policy_read_only() reads: no config in force, no lock. */
+struct od_config;
+WEAK const struct od_config *od_ident_app_config(void) { return NULL; }
 
 WEAK uint32_t od_hal_reset_cause(void) { return OD_HAL_RESET_OTHER; }
 WEAK bool od_hal_retained_read(uint8_t buf[OD_HAL_RETAINED_LEN]) { (void)buf; return false; }

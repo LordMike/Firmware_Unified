@@ -704,17 +704,16 @@ static bool od_ble_pack_adv_records(const uint8_t *msd, uint8_t msd_len)
         }
     }
 
-    /* SCAN RESPONSE = the 128-bit service UUID (18 B). The Arduino build had no scan response
-     * at all and its advertisement had no room for the UUID either, so 0x2446 was not
-     * discoverable by scanning on any shipped unit -- a client had to connect to find it.
-     * Putting it here costs nothing on air (scan responses are only sent when requested) and
-     * makes "filter by service UUID" work in a scanner. It is additive: no byte of the
-     * advertisement above changes. */
+    /* SCAN RESPONSE = the 16-bit service UUID, 03 03 46 24 (the OpenDisplay standard's form;
+     * Nordic and BG22 send the same bytes). The advertisement has no room for it. It costs
+     * nothing on air (scan responses are only sent when requested) and makes "filter by
+     * service UUID" work in a scanner. No byte of the advertisement above changes. */
+    static const ble_uuid16_t od_svc_uuid16 = BLE_UUID16_INIT(0x2446);
     struct ble_hs_adv_fields rsp;
     memset(&rsp, 0, sizeof rsp);
-    rsp.uuids128 = (ble_uuid128_t *)&od_svc_uuid;
-    rsp.num_uuids128 = 1;
-    rsp.uuids128_is_complete = 1;
+    rsp.uuids16 = &od_svc_uuid16;
+    rsp.num_uuids16 = 1;
+    rsp.uuids16_is_complete = 1;
     ble_gap_adv_rsp_set_fields(&rsp);
     return true;
 }

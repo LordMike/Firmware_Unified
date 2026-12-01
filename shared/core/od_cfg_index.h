@@ -88,6 +88,13 @@ uint32_t od_cfg_blob_len(void);
  * invariant (docs/CONFIG_DRIVEN_DISPLAY.md, "Mode conventions"). */
 bool od_cfg_has_drive_data(uint8_t instance, uint8_t color_scheme);
 
+/* Rebuilds the index, then fills `out[level]` (level 0 black .. 3 white) with the 2-bit
+ * GRAY4 panel code for display `instance`. The 0xB1 code_map is used only when its panel_flags
+ * carry OD_PANEL_FLAG_GRAY4_MAP; otherwise (or without a 0xB1) the standard fallback applies:
+ * (3,2,1,0) for panel_ic 0x0028 and 0x0048, (3,1,2,0) for every other panel. A 0xB1 without the
+ * flag holds the BWRY identity map, which read as a GRAY4 map would invert the panel. */
+void od_cfg_gray4_code_map(uint8_t instance, uint16_t panel_ic, uint8_t out[4]);
+
 #ifdef __cplusplus
 }
 #endif

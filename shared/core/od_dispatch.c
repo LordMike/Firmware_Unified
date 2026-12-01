@@ -4,12 +4,14 @@
 
 #include "od_cmd_app.h"
 #include "od_dispatch_ops.h"
+#include "od_cfg_policy.h"
 #include "od_config_read.h"
 #include "od_gate.h"
 #include "od_log.h"
 #include "od_log_budget.h"
 #include "od_nfc.h"
 #include "od_pipe.h"
+#include "od_proto_29.h"
 #include "od_reply.h"
 #include "od_sec2.h"
 #include "od_sec2_app.h"
@@ -210,6 +212,24 @@ static od_cmd_result_t dispatch_plain(const od_cmd_ctx_t *ctx, uint16_t cmd, od_
     }
 }
 
+/* An opcode nobody implements is answered [FF][cmd_lo] so a client need not wait out a timeout.
+ * PIPE DATA (0x0081) and DEEP_SLEEP (0x0053) are exempt: their senders expect no reply to them,
+ * so a NACK would arrive as the answer to the next command. The outcome stays UNKNOWN_OPCODE (no
+ * activity stamp). Spends the unit the handler did not. */
+static void refuse_unknown(od_tx_reservation_t *r, const od_reply_t *rp, uint16_t cmd)
+{
+    const uint8_t frame[2] = { RESP_NACK, (uint8_t)(cmd & 0xFFu) };
+
+    if (cmd == CMD_PIPE_WRITE_DATA || cmd == CMD_DEEP_SLEEP) {
+        return;
+    }
+    if (od_dispatch_plaintext_set(cmd)) {
+        (void)od_reply_plain(r, rp, frame, sizeof frame);
+    } else {
+        (void)od_reply_refusal(r, rp, frame, sizeof frame);
+    }
+}
+
 /* Turn a handler's verdict into the dispatcher's conclusion. One place, because the mapping is
  * policy: UNKNOWN is NOT folded into NACK -- an unrecognised opcode must not stamp activity, or
  * unknown-command traffic keeps an exclusive link alive. */
@@ -329,6 +349,9 @@ od_frame_outcome_t od_dispatch_frame(const od_reply_t *rp, od_span_t frame)
 #endif
         }
         od_reply_plain_scope(false);
+        if (rc == OD_CMD_UNKNOWN) {
+            refuse_unknown(&r, rp, cmd);
+        }
         od_txq_release(&r);
         return (rc == OD_CMD_OK) ? OD_FRAME_DISCOVERY : outcome_of(cmd, rc);
     }
@@ -344,10 +367,25 @@ od_frame_outcome_t od_dispatch_frame(const od_reply_t *rp, od_span_t frame)
         was_protected = g.sealed;
     }
 
+    /* ---- config lock (ManufacturerData CONFIG_READ_ONLY) ----
+     * After the gate, so a device that needs a session says so first. Refused before the handler
+     * so a chunked write stops at its first frame. */
+    if ((cmd == CMD_CONFIG_WRITE || cmd == CMD_CONFIG_CHUNK || cmd == CMD_CONFIG_CLEAR) &&
+        od_cfg_policy_read_only()) {
+        const uint8_t locked[4] = { RESP_NACK, (uint8_t)(cmd & 0xFFu), OD_ERR_CONFIG_READ_ONLY, 0u };
+
+        (void)od_reply_refusal(&r, rp, locked, cmd == CMD_CONFIG_CLEAR ? 2u : (uint16_t)sizeof locked);
+        od_txq_release(&r);
+        return OD_FRAME_HANDLER_NACK;
+    }
+
     /* ---- handler ---- */
     {
         const od_cmd_ctx_t ctx = { *rp, &r, (uint16_t)frame.n, was_protected };
         const od_cmd_result_t rc = dispatch_plain(&ctx, cmd, body);
+        if (rc == OD_CMD_UNKNOWN) {
+            refuse_unknown(&r, rp, cmd);
+        }
         od_txq_release(&r);
         return outcome_of(cmd, rc);
     }

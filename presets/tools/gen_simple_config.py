@@ -75,7 +75,7 @@ POWER_OVERLAY = ("battery_sense_pin", "battery_sense_enable_pin", "voltage_scali
                  "charge_enable_pin", "charge_state_pin", "charger_flags", "sleep_timeout_ms",
                  "tx_power")
 POWER_MODE_USB = 2
-DEFAULT_TRANSMISSION_MODES = 10
+DEFAULT_TRANSMISSION_MODES = 9   # bit 0 compression (bit 1 is its deprecated alias) + bit 3 direct write
 DISPLAY_TECHNOLOGY_EPD = 1
 AUX_NONE = 0xFF
 

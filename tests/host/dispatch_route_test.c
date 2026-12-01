@@ -236,12 +236,13 @@ static void test_unknown_opcode_reaches_nothing(void)
 {
     od_frame_outcome_t got;
 
-    CASE("an opcode with no route runs no hook and stays silent");
+    CASE("an opcode with no route runs no hook and is answered with one NACK");
     setup();
     got = send_cmd(0x0099u, 3u);
     CHECK(g_hook_calls == 0u);
     CHECK(got == OD_FRAME_UNKNOWN_OPCODE);
-    CHECK(g_sent_n == 0u);
+    (void)od_txq_process();
+    CHECK(g_sent_n == 1u);
     /* The property that matters downstream: no activity stamp, so unknown-command traffic cannot
      * keep an exclusive link alive. */
     CHECK(!od_frame_policy(got).stamp_activity);
@@ -269,6 +270,15 @@ static void test_hook_verdicts_map_to_outcomes(void)
     setup();
     g_hook_result = OD_CMD_UNKNOWN;
     CHECK(send_cmd(CMD_NFC_ENDPOINT, 1u) == OD_FRAME_UNKNOWN_OPCODE);
+    (void)od_txq_process();
+    CHECK(g_sent_n == 1u);
+
+    /* DEEP_SLEEP expects no reply, so an unimplemented one stays silent. */
+    setup();
+    g_hook_result = OD_CMD_UNKNOWN;
+    CHECK(send_cmd(CMD_DEEP_SLEEP, 1u) == OD_FRAME_UNKNOWN_OPCODE);
+    (void)od_txq_process();
+    CHECK(g_sent_n == 0u);
 
     /* Same for FIRMWARE_VERSION's pre-gate arm: a refused version poll is a NACK, not DISCOVERY. */
     setup();

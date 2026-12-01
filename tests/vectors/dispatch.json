@@ -331,7 +331,7 @@
       }
     },
     {
-      "id": "dispatch/unknown-opcode-no-reply",
+      "id": "dispatch/unknown-opcode-nack",
       "dir": "h2d",
       "frame": "0060",
       "state": {
@@ -339,8 +339,8 @@
         "session": null
       },
       "expect": {
-        "reply": null,
-        "note": "DIVERGENCE 1.9 - an unassigned opcode is logged and draws NO reply at all on all three implementations (Firmware communication.cpp:750-752; NRF54 dispatch() default: opendisplay_pipe.c:1348-1350; Silabs opendisplay_pipe.c:1188-1190). 0x0060 is in no SECTION 1 block. Clients must use a timeout, not a NACK, to detect an unimplemented command. This is the vector that proves the corpus can express silence."
+        "reply": "ff60",
+        "note": "OpenDisplay standard (protocol 2.9) SHOULD 3: an unassigned opcode is logged and answered [0xFF][cmd_lo]. 0x0060 is in no SECTION 1 block. Clients still need a timeout for older firmware, which stays silent."
       },
       "min_protocol": "2.0",
       "requires": [],
@@ -458,7 +458,7 @@
       }
     },
     {
-      "id": "dispatch/pipe-end-unsupported-silence",
+      "id": "dispatch/pipe-end-unsupported-nack",
       "dir": "h2d",
       "frame": "0082",
       "state": {
@@ -466,8 +466,8 @@
         "session": null
       },
       "expect": {
-        "reply": null,
-        "note": "Transfer Phase 3 D9: PIPE END is an unknown opcode on a capability-off build and emits nothing."
+        "reply": "ff82",
+        "note": "PIPE END is an unknown opcode on a capability-off build and gets the unknown-opcode NACK [0xFF][0x82]. PIPE DATA (0x0081) stays silent: its sender expects no reply."
       },
       "min_protocol": "2.0",
       "requires": [],
@@ -635,7 +635,7 @@
       }
     },
     {
-      "id": "dispatch/nfc-unsupported-silence",
+      "id": "dispatch/nfc-unsupported-nack",
       "dir": "h2d",
       "frame": "008300",
       "state": {
@@ -643,8 +643,8 @@
         "session": null
       },
       "expect": {
-        "reply": null,
-        "note": "Phase 4 N8: on a capability-off build 0x0083 is an unknown opcode and emits NOTHING. Silence is the wire contract rather than an omission -- py-opendisplay raises NfcNotSupportedError when the first frame draws no response, so an invented 'unsupported' error code would be indistinguishable from firmware older than the command."
+        "reply": "ff83",
+        "note": "On a capability-off build 0x0083 is an unknown opcode and gets the generic unknown-opcode NACK [0xFF][0x83], not an NFC-specific error code."
       },
       "min_protocol": "2.0",
       "requires": [],

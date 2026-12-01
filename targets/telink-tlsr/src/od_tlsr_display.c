@@ -801,6 +801,7 @@ bool od_xfer_app_panel_info(od_xfer_panel_info_t *out)
     }
     memset(out, 0, sizeof *out);
     out->needs_migration = od_display_needs_migration();
+    out->compression_ok = (d->transmission_modes & (OD_TRANSMISSION_MODE_STREAMING_DECOMPRESSION | OD_TRANSMISSION_MODE_ZIP)) != 0u;
     geometry_ok = od_color_display_geometry(d, d->color_scheme,
                                            &out->geometry) == OD_COLOR_OK;
     if (!geometry_ok && !out->needs_migration) {

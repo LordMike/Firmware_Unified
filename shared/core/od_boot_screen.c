@@ -1,6 +1,7 @@
 #include "od_boot_screen.h"
 #include "od_boot_app.h"
 #include "od_boot_payload.h"
+#include "od_cfg_index.h"
 #include "od_color.h"
 #include "od_sec2_trace.h"
 #include "qrcode/qrcode.h"
@@ -395,11 +396,14 @@ static bool bootLayoutFit(uint16_t w, uint16_t h, uint16_t h_full, int blockH, i
 // De-interleave one bit of the packed 2bpp row into a 1bpp plane row (MSB-first)
 // and stream it. planeRow scratch is separate so wide gray4 panels cannot overflow
 // the 2bpp row buffer (pitch2bpp + planePitch can exceed 680 B).
+/* The 2bpp row holds grey levels (0 black .. 3 white); levelToCode maps each to the panel's
+ * 2-bit code (od_cfg_gray4_code_map) before the plane bit is taken. */
 static void makeGray4PlaneRow(uint8_t *planeRow, const uint8_t* row2bpp,
-                              int planePitch, uint16_t w, int bitSel) {
+                              int planePitch, uint16_t w, int bitSel, const uint8_t levelToCode[4]) {
     memset(planeRow, 0x00, planePitch);
     for (uint16_t x = 0; x < w; x++) {
-        uint8_t code = (uint8_t)((~(row2bpp[x >> 2] >> (6 - ((x & 3) << 1)))) & 0x03);
+        uint8_t level = (uint8_t)((row2bpp[x >> 2] >> (6 - ((x & 3) << 1))) & 0x03);
+        uint8_t code = levelToCode[level];
         if ((code >> bitSel) & 0x01) planeRow[x >> 3] |= (uint8_t)(0x80 >> (x & 7));
     }
 }
@@ -419,20 +423,11 @@ static const uint8_t kSchemeWhiteValue[] = {
 // firmware nibbles 0,1,2,3,5,6 (4 unused). Same as py-opendisplay BWGBRY_MAP.
 static const uint8_t kBwgbrySwatchCodes[] = {0, 1, 2, 3, 5, 6};
 
-// 4-gray dither level (0=black..3=white) -> stored 2-bit panel code (bb_epaper /
-// py-opendisplay get_gray4_codes). Boot 2bpp buffer inverts before plane split.
-static const uint8_t kGray4StoredBase[4] = {3, 1, 2, 0};
-static const uint8_t kGray4StoredV2[4]  = {3, 2, 1, 0};
-
-static bool bootGray4PanelUsesLutV2(uint16_t panelIc) {
-    // Mirrors the authority and py-opendisplay's _GRAY4_CODES_BY_PANEL.
-    return panelIc == 0x0028 || panelIc == 0x0048;
-}
-
-static void bootGray4FillSwatchCodes(uint16_t panelIc, bool direct2bpp, uint8_t out[4]) {
-    const uint8_t* stored = bootGray4PanelUsesLutV2(panelIc) ? kGray4StoredV2 : kGray4StoredBase;
+// 4-gray swatches are drawn as grey levels (0=black..3=white): a direct-2bpp sink takes levels,
+// and the plane split maps them to panel codes (makeGray4PlaneRow).
+static void bootGray4FillSwatchCodes(uint8_t out[4]) {
     for (int level = 0; level < 4; level++) {
-        out[level] = direct2bpp ? (uint8_t)level : (uint8_t)((~stored[level]) & 3);
+        out[level] = (uint8_t)level;
     }
 }
 
@@ -560,7 +555,7 @@ bool od_boot_screen_render(const struct od_config *cfg,
                 numSwatches = 6;
                 break;
             case OD_COLOR_SCHEME_GRAY4:
-                bootGray4FillSwatchCodes(cfg->displays[0].panel_ic_type, direct2bpp, swatchCode);
+                bootGray4FillSwatchCodes(swatchCode);
                 numSwatches = 4;
                 break;
             case OD_COLOR_SCHEME_GRAY16:
@@ -850,6 +845,11 @@ bool od_boot_screen_render(const struct od_config *cfg,
     // 1-bit controller planes, so render the frame once per plane and
     // de-interleave. Every other scheme writes a single packed plane in one pass.
     const bool gray4Split = (colorScheme == OD_COLOR_SCHEME_GRAY4) && !direct2bpp;
+    uint8_t gray4Codes[4] = {3, 1, 2, 0};
+    if (gray4Split) {
+        od_cfg_gray4_code_map(cfg->displays[0].instance_number, cfg->displays[0].panel_ic_type,
+                              gray4Codes);
+    }
     const int planePitch = (w + 7) / 8;
     const int planePasses = (gray4Split || colorSwatchPlane1) ? 2 : 1;
     const size_t rowRequired = (size_t)pitch + (gray4Split ? (size_t)planePitch : 0u);
@@ -937,7 +937,7 @@ bool od_boot_screen_render(const struct od_config *cfg,
             const uint8_t *out = row;
             if (gray4Split) {
                 uint8_t *planeRow = row + pitch;
-                makeGray4PlaneRow(planeRow, row, planePitch, w, bitSel);
+                makeGray4PlaneRow(planeRow, row, planePitch, w, bitSel, gray4Codes);
                 out = planeRow;
             }
             if (!od_frame_walk_emit(&walk, out, bootWrite, NULL)) outputOk = false;
@@ -1199,6 +1199,11 @@ bool od_boot_screen_render_setup(const struct od_config *cfg, enum od_setup_scre
 
     uint8_t *row = bufs->row;
     const bool gray4Split = (colorScheme == OD_COLOR_SCHEME_GRAY4) && !direct2bpp;
+    uint8_t gray4Codes[4] = {3, 1, 2, 0};
+    if (gray4Split) {
+        od_cfg_gray4_code_map(cfg->displays[0].instance_number, cfg->displays[0].panel_ic_type,
+                              gray4Codes);
+    }
     const int planePitch = (w + 7) / 8;
     const int planePasses = gray4Split ? 2 : 1;
     const size_t rowRequired = (size_t)pitch + (gray4Split ? (size_t)planePitch : 0u);
@@ -1250,7 +1255,7 @@ bool od_boot_screen_render_setup(const struct od_config *cfg, enum od_setup_scre
                 const uint8_t *out = row;
                 if (gray4Split) {
                     uint8_t *planeRow = row + pitch;
-                    makeGray4PlaneRow(planeRow, row, planePitch, w, pass);
+                    makeGray4PlaneRow(planeRow, row, planePitch, w, pass, gray4Codes);
                     out = planeRow;
                 }
                 if (!od_frame_walk_emit(&walk, out, bootWrite, NULL)) outputOk = false;

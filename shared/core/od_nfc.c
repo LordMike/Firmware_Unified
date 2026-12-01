@@ -268,10 +268,10 @@ od_cmd_result_t od_nfc_frame(const od_cmd_ctx_t *ctx, od_span_t body)
 
 #else /* !OD_CAP_NFC */
 
-/* SILENT, AND UNKNOWN. This target implements no NFC, and manufacturing an "unsupported" error
- * would invent a wire meaning the client cannot distinguish from firmware older than the command
- * -- which is exactly how py-opendisplay detects absence. UNKNOWN also keeps the frame out of the
- * activity stamp, so probing 0x0083 cannot hold the exclusive link open.
+/* UNKNOWN. This target implements no NFC, and manufacturing an NFC-specific "unsupported" error
+ * would invent a wire meaning; UNKNOWN gets the dispatcher's generic [FF][83], the answer every
+ * unimplemented opcode gets. UNKNOWN also keeps the frame out of the activity stamp, so probing
+ * 0x0083 cannot hold the exclusive link open.
  *
  * Both symbols still exist: dispatch and od_core_reset() name them. No state, no seam. */
 od_cmd_result_t od_nfc_frame(const od_cmd_ctx_t *ctx, od_span_t body)
