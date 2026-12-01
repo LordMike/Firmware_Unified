@@ -4,7 +4,6 @@
  "schema_minor": 6,
  "sources": {
   "bb_epaper": "4edfa7f",
-  "bb_epaper_vendored": "5dccfbb",
   "panel_ids": {
    "Firmware": "2cd03db",
    "opendisplay.org_2": "a1216df",
@@ -2950,59 +2949,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 10,
-      "ref_len": 34,
-      "got_len": 20,
-      "ref": [
-       [
-        "CMD",
-        180,
-        "d0b503",
-        "0"
-       ],
-       [
-        "CMD",
-        233,
-        "01",
-        "0"
-       ],
-       [
-        "CMD",
-        48,
-        "08",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        180,
-        "d0",
-        "0"
-       ],
-       [
-        "CMD",
-        181,
-        "03",
-        "0"
-       ],
-       [
-        "CMD",
-        233,
-        "01",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -3185,59 +3132,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 10,
-        "ref_len": 34,
-        "got_len": 20,
-        "ref": [
-         [
-          "CMD",
-          180,
-          "d0b503",
-          "0"
-         ],
-         [
-          "CMD",
-          233,
-          "01",
-          "0"
-         ],
-         [
-          "CMD",
-          48,
-          "08",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          180,
-          "d0",
-          "0"
-         ],
-         [
-          "CMD",
-          181,
-          "03",
-          "0"
-         ],
-         [
-          "CMD",
-          233,
-          "01",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -3599,59 +3494,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 10,
-      "ref_len": 34,
-      "got_len": 20,
-      "ref": [
-       [
-        "CMD",
-        180,
-        "d0b503",
-        "0"
-       ],
-       [
-        "CMD",
-        233,
-        "01",
-        "0"
-       ],
-       [
-        "CMD",
-        48,
-        "08",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        180,
-        "d0",
-        "0"
-       ],
-       [
-        "CMD",
-        181,
-        "03",
-        "0"
-       ],
-       [
-        "CMD",
-        233,
-        "01",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -3834,59 +3677,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 10,
-        "ref_len": 34,
-        "got_len": 20,
-        "ref": [
-         [
-          "CMD",
-          180,
-          "d0b503",
-          "0"
-         ],
-         [
-          "CMD",
-          233,
-          "01",
-          "0"
-         ],
-         [
-          "CMD",
-          48,
-          "08",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          180,
-          "d0",
-          "0"
-         ],
-         [
-          "CMD",
-          181,
-          "03",
-          "0"
-         ],
-         [
-          "CMD",
-          233,
-          "01",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -5720,54 +5511,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 5,
-      "ref_len": 17,
-      "got_len": 22,
-      "ref": [
-       [
-        "CMD",
-        36,
-        "",
-        "0"
-       ],
-       [
-        "IMAGE",
-        "0"
-       ],
-       [
-        "RESET"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        17,
-        "05",
-        "0"
-       ],
-       [
-        "CMD",
-        68,
-        "0031",
-        "0"
-       ],
-       [
-        "CMD",
-        69,
-        "0f010000",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -5908,54 +5652,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 5,
-        "ref_len": 17,
-        "got_len": 22,
-        "ref": [
-         [
-          "CMD",
-          36,
-          "",
-          "0"
-         ],
-         [
-          "IMAGE",
-          "0"
-         ],
-         [
-          "RESET"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          17,
-          "05",
-          "0"
-         ],
-         [
-          "CMD",
-          68,
-          "0031",
-          "0"
-         ],
-         [
-          "CMD",
-          69,
-          "0f010000",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -6531,50 +6228,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 19,
-      "ref_len": 38,
-      "got_len": 21,
-      "ref": [
-       [
-        "CMD",
-        102,
-        "4955135d0510",
-        "0"
-       ],
-       [
-        "CMD",
-        73,
-        "78",
-        "0"
-       ],
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        18,
-        "00",
-        "0"
-       ],
-       [
-        "BUSY"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -6757,50 +6411,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 19,
-        "ref_len": 38,
-        "got_len": 21,
-        "ref": [
-         [
-          "CMD",
-          102,
-          "4955135d0510",
-          "0"
-         ],
-         [
-          "CMD",
-          73,
-          "78",
-          "0"
-         ],
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          18,
-          "00",
-          "0"
-         ],
-         [
-          "BUSY"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -7163,50 +6774,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 11,
-      "ref_len": 22,
-      "got_len": 13,
-      "ref": [
-       [
-        "CMD",
-        77,
-        "78",
-        "0"
-       ],
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ],
-       [
-        "CMD",
-        6,
-        "0d123020192a22",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        18,
-        "00",
-        "0"
-       ],
-       [
-        "BUSY"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -7389,50 +6957,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 11,
-        "ref_len": 22,
-        "got_len": 13,
-        "ref": [
-         [
-          "CMD",
-          77,
-          "78",
-          "0"
-         ],
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ],
-         [
-          "CMD",
-          6,
-          "0d123020192a22",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          18,
-          "00",
-          "0"
-         ],
-         [
-          "BUSY"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -7840,54 +7365,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 0,
-      "ref_len": 30,
-      "got_len": 25,
-      "ref": [
-       [
-        "CMD",
-        77,
-        "78",
-        "0"
-       ],
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ],
-       [
-        "CMD",
-        6,
-        "0d122425122910",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "RESET"
-       ],
-       [
-        "DELAY",
-        200
-       ],
-       [
-        "CMD",
-        77,
-        "78",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -8070,54 +7548,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 0,
-        "ref_len": 30,
-        "got_len": 25,
-        "ref": [
-         [
-          "CMD",
-          77,
-          "78",
-          "0"
-         ],
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ],
-         [
-          "CMD",
-          6,
-          "0d122425122910",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "RESET"
-         ],
-         [
-          "DELAY",
-          200
-         ],
-         [
-          "CMD",
-          77,
-          "78",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -9006,56 +8437,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 0,
-      "ref_len": 23,
-      "got_len": 22,
-      "ref": [
-       [
-        "BUSY"
-       ],
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ],
-       [
-        "CMD",
-        6,
-        "0f8b93a1",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ],
-       [
-        "CMD",
-        6,
-        "0f8b93a1",
-        "0"
-       ],
-       [
-        "CMD",
-        65,
-        "00",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -9238,56 +8620,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 0,
-        "ref_len": 23,
-        "got_len": 22,
-        "ref": [
-         [
-          "BUSY"
-         ],
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ],
-         [
-          "CMD",
-          6,
-          "0f8b93a1",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ],
-         [
-          "CMD",
-          6,
-          "0f8b93a1",
-          "0"
-         ],
-         [
-          "CMD",
-          65,
-          "00",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },
@@ -10823,54 +10156,7 @@
     "esp32": true,
     "nordic": true
    },
-   "equivalence": {
-    "modes": {
-     "0": {
-      "rc": 0,
-      "equal": false,
-      "first_diff": 0,
-      "ref_len": 30,
-      "got_len": 25,
-      "ref": [
-       [
-        "CMD",
-        77,
-        "78",
-        "0"
-       ],
-       [
-        "CMD",
-        0,
-        "0f29",
-        "0"
-       ],
-       [
-        "CMD",
-        6,
-        "0d122425122910",
-        "0"
-       ]
-      ],
-      "got": [
-       [
-        "RESET"
-       ],
-       [
-        "DELAY",
-        200
-       ],
-       [
-        "CMD",
-        77,
-        "78",
-        "0"
-       ]
-      ]
-     }
-    },
-    "sleep": null,
-    "all_equal": false
-   },
+   "equivalence": null,
    "glass_reports": [],
    "targets": {
     "default": {
@@ -11053,54 +10339,7 @@
       "esp32": true,
       "nordic": true
      },
-     "equivalence": {
-      "modes": {
-       "0": {
-        "rc": 0,
-        "equal": false,
-        "first_diff": 0,
-        "ref_len": 30,
-        "got_len": 25,
-        "ref": [
-         [
-          "CMD",
-          77,
-          "78",
-          "0"
-         ],
-         [
-          "CMD",
-          0,
-          "0f29",
-          "0"
-         ],
-         [
-          "CMD",
-          6,
-          "0d122425122910",
-          "0"
-         ]
-        ],
-        "got": [
-         [
-          "RESET"
-         ],
-         [
-          "DELAY",
-          200
-         ],
-         [
-          "CMD",
-          77,
-          "78",
-          "0"
-         ]
-        ]
-       }
-      },
-      "sleep": null,
-      "all_equal": false
-     },
+     "equivalence": null,
      "glass_reports": []
     }
    },

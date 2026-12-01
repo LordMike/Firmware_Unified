@@ -12,6 +12,8 @@ panels/
   panels.yaml               hand-authored, ON-GLASS-VERIFIED entries (6 BWRY panels). Frozen.
   glass_reports.yaml        on-glass sightings of GENERATED entries -> per-mode verified: glass
   panel_ids.json            legacy panel_ic_type id -> bb_epaper enum, scheme, preset ids
+  derived_2x.json           the 2.x panel flows as od_epd steps + LUT slots per target class, with
+                            the equivalence verdict recorded when they were derived (source data)
   nrf52811/                 THE SOURCE of the nRF52811 presets (Firmware_NRF): presets.yaml +
                             provenance.json; see nrf52811/README.md
   palettes/                 0xB0 sources. A panels.yaml mode names one with `palette:`
@@ -31,12 +33,11 @@ panels/
                             bwry266_BW2_kick3_w10_hk4.bin: BW2_kick3_w10 with code 2 = W 4 | K 4
                             from frame 0 (net 0 under both DC models), the 2.66in held-K top-up
   tools/                    generators (stdlib Python + a host C compiler)
-    pdlib.py                encoders, capture/replay drivers, normaliser, deriver
-    gen_all.py              capture -> derive -> replay -> generated/*  (--check: staleness)
+    pdlib.py                encoders, replay driver, panels.yaml encoder
+    gen_all.py              derived_2x.json + panels.yaml -> generated/*  (--check: staleness)
     gen_nrf52811.py         nrf52811/presets.yaml -> generated/drive_presets_nrf52811.json
     build_panel_ids.py      rebuilds panel_ids.json from the sibling repos (git show only)
   generated/
-    bbep_streams.json       normalised bb_epaper streams per enum, + drift vs the vendored copy
     drive_presets.json      THE HOST ARTEFACT (schema below); attached to every firmware release
     drive_presets_nrf52811.json  the nRF52811 presets (Firmware_NRF), from nrf52811/presets.yaml
     coverage.md             per-id status table
@@ -73,83 +74,57 @@ presets; `legacy/migrate_drive_config.py` is superseded by the host migrate func
 
 ## How the data is made
 
-`python3 panels/tools/gen_all.py` (needs a C/C++ compiler and the bb_epaper clone, default
-`../bb_epaper` next to this repo or `OD_BBEP_UPSTREAM`; read with `git archive`, never checked out):
+`python3 panels/tools/gen_all.py` (needs a C compiler):
 
-1. **capture** -- bb_epaper at `4edfa7f` (the revision `Firmware` origin/main pins; the vendored
-   `third_party/` copy `5dccfbb` is captured too and per-panel drift is listed in
-   `generated/coverage.md`) is compiled for the host against a recording SPI/GPIO/delay backend
-   (`tests/panels/harness/bbep_rec_io.inl`). `tests/panels/harness/bbep_capture.cpp` runs, per
-   panel enum, the call sequence `Firmware` `src/display_service.cpp` performs, including its
-   overlays (EP397/EP426 RAM alignment, the EP426 partial LUT, split-panel CS handling): full
-   refresh, fast refresh (if bb_epaper has a fast init), full-frame partial refresh (if it has a
-   partial init and the panel is mono), sleep.
-2. **derive** -- once per target class (below). Each flow is normalised and turned
-   mechanically into od_epd steps. Register payloads move into a 0xAF slot streamed with
-   `LUT_SLICE` until the sequence fits the class's packing target / step cap. Partial modes:
-   `bbep_capture rects` records the 2.x partial flow for three sub-rectangles; the bytes that
-   follow the rectangle are inferred as WINDOW geometry and the whole-plane white writes
-   (`bbepFill`) become FILL, on classes that have WINDOW/FILL. Anything the sequence language
-   cannot express blocks the mode with the missing primitive named -- nothing is approximated.
+1. **derived entries** come from `derived_2x.json`. Each was derived once from the bus stream
+   Firmware 2.x sent (bb_epaper `4edfa7f` run on the host against a recording backend, with the
+   call sequence and overlays of `Firmware` `src/display_service.cpp`): every flow turned
+   mechanically into od_epd steps per target class, register payloads moved into a 0xAF slot
+   streamed with `LUT_SLICE` until the sequence fits the class's packing target / step cap,
+   partial modes given WINDOW/FILL where the class has them. The file keeps the steps, not
+   packet bytes, so a change to the 0xAE/0xAF/0xB1 encoding regenerates every entry. bb_epaper
+   and that capture are no longer in this repo; the per-class `equivalence` verdicts are the
+   ones recorded at derivation and are not re-checked.
+2. **panels.yaml entries** are encoded from the YAML, exactly as the website ships them
+   (asserted byte-for-byte by the tests).
 3. **replay** -- `tests/panels/harness/od_epd_replay.c` links the REAL `shared/core/od_epd.c`
-   (built once with the default limits and once with BG22's),
-   parses the framed packets with the `opendisplay_structs.h` offsets (static-asserted), drives
-   `od_epd_select_mode`/`begin_pass`/`next_plane`/`finish_pass` and `od_epd_sleep`, and prints
-   the bus stream, which is normalised and compared with step 1.
-4. **emit** -- `generated/drive_presets.json`, `generated/bbep_streams.json`,
-   `generated/coverage.md`. `gen_all.py --check` exits 1 if any committed output is stale.
+   (built once with the default limits and once with BG22's), parses the framed packets with
+   the `opendisplay_structs.h` offsets (static-asserted) and drives every mode and the sleep
+   sequence; a view that does not run is `blocked`.
+4. **emit** -- `generated/drive_presets.json` and `generated/coverage.md`. `gen_all.py --check`
+   exits 1 if a committed output is stale.
 
-`tests/panels/test_panels.py` (host gate step "panel data") re-runs step 3 against the committed
-streams, so it needs no bb_epaper checkout; `OD_PANELS_STALE=1` adds the `--check` run.
+`tests/panels/test_panels.py` (host gate step "panel data") replays the committed packets and
+runs the `--check`.
 
-The six `panels.yaml` entries are NOT re-derived: their packets are encoded from `panels.yaml`
-exactly as the website ships them today (asserted byte-for-byte by the tests).
+## Accepted differences from 2.x (`differences`)
 
-## Normalised stream (what "equivalent" compares)
+The derived entries' `equivalent` verdict compared the od_epd bus stream with the 2.x one, with
+these differences accepted:
 
-Both sides are reduced to a token list:
-
-| token | meaning |
-|---|---|
-| `RESET` | hardware reset pulse (timing not compared; see differences) |
-| `BUSY` | wait until BUSY reads idle |
-| `DELAY n` | fixed wait of n ms |
-| `CMD cc dd..` | command byte with DC low followed by its data bytes, with the chip-select set (`cs0`, `cs1`, `cs01` both) |
-| `IMAGE k/n bytes` | frame bytes from the host, slice k of n |
-| `PIN p l` | config-referenced pin p set to level l |
-
-Accepted, documented differences (a stream that differs only by these is `equivalent`):
-
-- **D1 reset timing.** bb_epaper pulses RST low 20 ms / high 20 ms; od_epd calls the target's
+- **D1 reset timing.** bb_epaper pulsed RST low 20 ms / high 20 ms; od_epd calls the target's
   `reset(10)`. Pulse shape is a bus-backend property.
-- **D2 CS framing.** bb_epaper's `bbepWriteCmdData` keeps CS asserted across command and data;
-  od_epd issues `cmd()` then `data()` and the target bus decides the CS framing.
-- **D3 coalesced resets.** A reset immediately followed by another reset (bb_epaper `bbepWakeUp`
-  followed by an init sequence that starts with `EPD_RESET`) is one reset.
-- **D4 pre-reset traffic.** 2.x's cold path runs `pInitFull` inside `bbepInitIO` and then resets
-  the controller (`bbepWakeUp`); everything before that reset is discarded by the reset and is
-  not reproduced. The reference flow therefore starts at `bbepWakeUp`.
-- **D5 BUSY poll cadence.** bb_epaper waits 10+1 ms then polls every 20 ms with a 5/35 s cap;
-  od_epd polls every 5 ms up to `busy_timeout_ms`. Only the BUSY position is compared.
-- **D6 both-CS transfers.** On the dual-controller Spectra panels bb_epaper sends some commands
-  to both controllers at once; od_epd has no both-CS select, so the same transfer goes to cs0
-  then cs1. The reference stream is expanded the same way before comparing.
+- **D2 CS framing.** bb_epaper kept CS asserted across command and data; od_epd issues `cmd()`
+  then `data()` and the target bus decides the CS framing.
+- **D3 coalesced resets.** A reset immediately followed by another reset is one reset.
+- **D4 pre-reset traffic.** 2.x's cold path sent the full init and then reset the controller;
+  everything before that reset is not reproduced.
+- **D5 BUSY poll cadence.** Only the BUSY position is compared, not the poll interval.
+- **D6 both-CS transfers.** On the dual-controller Spectra panels 2.x sent some commands to both
+  controllers at once; od_epd has no both-CS select, so the same transfer goes to cs0 then cs1.
 - **D9 DRF slave first.** The one exception to D6's order: a both-CS DRF (0x12) goes to cs1, then
   cs0. The slave's refresh runs off the main chip's. On the GDEB0709E01 a slave DRF sent after the
   main one still draws but then holds BUSY low indefinitely, and a DRF to the main chip alone
   draws only its half; slave-then-main draws both halves and releases BUSY after the stock
   ~30 s (EE02, 2026-11-25, docs/HARDWARE_VERIFICATION_CHECKLIST.md).
 - **D8 partial window on a whole-panel update.** A WINDOW/FILL partial mode always sends the
-  window commands and the two white fills; 2.x skips both when the rectangle is the whole panel.
-  Equivalence for these modes is checked on the three captured sub-rectangles.
-- **Post-sleep bleed** (not a difference). Panels in `pdlib.POST_SLEEP_BLEED` (EP42B, both
-  ids) end the sleep sequence with the DELAY the 2.x firmware ran after `bbepSleep()` before it
-  cut the rail; the reference sleep stream gets the same DELAY before comparing.
-- **D7 Spectra nibbles.** 2.x `split_panel.cpp` clamps pixel nibbles 4 and 7-15 to 0 before
+  window commands and the two white fills; 2.x skipped both when the rectangle was the whole
+  panel.
+- **D7 Spectra nibbles.** 2.x `split_panel.cpp` clamped pixel nibbles 4 and 7-15 to 0 before
   writing; od_epd streams host bytes untouched, so the host must send only valid Spectra codes.
 
-The leading `RESET BUSY` of every mode flow is dropped on both sides: `od_epd_begin_pass`
-supplies it and bb_epaper's `bbepWakeUp` does the same thing.
+Panels in `pdlib.POST_SLEEP_BLEED` (EP42B) end the sleep sequence with the DELAY 2.x ran after
+sleep before it cut the rail.
 
 ## Target classes
 
@@ -178,8 +153,7 @@ removes or changes the meaning of a field bumps `schema_version`.
   "schema_version": 1,
   "schema_minor": 6,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed; 6: native modes (0xAE tails carry AREA/FAST, rect_align)
   "sources": {
-    "bb_epaper": "4edfa7f",            // revision the streams were captured from
-    "bb_epaper_vendored": "5dccfbb",   // third_party/ copy (drift listed in coverage.md)
+    "bb_epaper": "4edfa7f",            // 2.x revision the derived entries (derived_2x.json) came from
     "panel_ids": {"Firmware": "…", "opendisplay.org_2": "…", "Firmware_Silabs": "…"},
     "panels_yaml_sha256": "…"
   },
@@ -291,12 +265,12 @@ Field rules a consumer may rely on:
 - A migrating client removes any existing 0xAE/0xAF/0xB0/0xB1 packets for that instance (and the
   burned ids 0x2E-0x31) before appending these.
 - `status`: `glass` = the panels.yaml data seen working on a real panel (hand-written, NOT the
-  bb_epaper stream; `equivalence` is recorded for information and differs); `equivalent` = every
-  shipped mode and the sleep sequence replay through od_epd to the same normalised stream as the
-  2.x flow (host-proven, never seen on glass); `differs` = shipped but a replay mismatches;
+  bb_epaper stream; `equivalence` is null); `equivalent` = every shipped mode and the sleep
+  sequence replayed through od_epd to the same bus stream as the 2.x flow when it was derived
+  (recorded, never seen on glass); `differs` = shipped but a replay mismatches;
   `blocked` = the full flow or sleep cannot be expressed -- `packets: []`, write nothing, the
   device then reports the panel undrivable rather than driving it wrongly; `not_attempted` = no
-  bb_epaper enum to capture.
+  2.x bb_epaper enum to derive from.
 - `verified` is `glass`, `equivalent` (same meaning as the status) or `untested`. Since minor 4
   every mode has its own `verified`, and an `equivalent` entry's modes become `glass` one by one
   as `glass_reports.yaml` records them seen on a real panel; the entry's `verified` becomes

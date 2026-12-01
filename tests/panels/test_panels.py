@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Host tests for panels/: schema, packet layout + CRC, od_epd equivalence, config size budget,
+"""Host tests for panels/: schema, packet layout + CRC, od_epd replay, config size budget,
 and byte-identity of the glass entries with the website presets.
 
     python3 tests/panels/test_panels.py            (stdlib unittest; needs a C compiler)
-    OD_PANELS_STALE=1 python3 tests/panels/...     also regenerate from bb_epaper and diff
+    OD_PANELS_STALE=1 python3 tests/panels/...     also check the tests/host/*.inc copies
 
-The equivalence test replays the committed packets through shared/core/od_epd.c and compares
-against the committed bb_epaper streams (panels/generated/bbep_streams.json), so it needs no
-bb_epaper checkout. The staleness test does, and is skipped without one.
+The replay tests run the committed packets through shared/core/od_epd.c. The staleness test
+regenerates everything from panels/derived_2x.json and panels.yaml and diffs it.
 """
 from __future__ import annotations
 
@@ -25,7 +24,6 @@ import pdlib as P  # noqa: E402
 import gen_all as G  # noqa: E402
 
 PRESETS = json.loads((P.GENERATED / "drive_presets.json").read_text())
-STREAMS = json.loads((P.GENERATED / "bbep_streams.json").read_text())
 IDS = json.loads((P.PANELS / "panel_ids.json").read_text())["ids"]
 WEB = json.loads((REPO / "tests" / "panels" / "fixtures" / "website_glass_packets.json").read_text())["panels"]
 GLASS = {"0x001C", "0x001E", "0x003A", "0x0040", "0x0036", "0x0038", "0x004E"}
@@ -45,15 +43,6 @@ KNOWN_BLOCKERS = {"SEQ_MAX", "MAX_STEPS", "LUT_MAX", "LUT_AFTER_IMAGE", "LUT_SLO
 CLASSES = PRESETS["target_classes"]
 KNOWN_ESCAPES = {"SET_PIN", "CS_SELECT"}
 DIFFS = {"D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9"}
-
-
-def tok(t: list) -> tuple:
-    k = t[0]
-    if k == "CMD":
-        return ("CMD", t[1], bytes.fromhex(t[2]), t[3])
-    if k == "DATA":
-        return ("DATA", bytes.fromhex(t[1]), t[2])
-    return tuple(t)
 
 
 def views(e: dict):
@@ -306,57 +295,12 @@ class Size(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_CC, "no C compiler")
 class Equivalence(unittest.TestCase):
-    """Replay through the real od_epd and compare with the bb_epaper 2.x stream."""
+    """The views run through the real od_epd for every target class."""
 
     @classmethod
     def setUpClass(cls):
         for c in CLASSES:
             P.build_replay(c)
-
-    def test_derived_entries(self):
-        n = 0
-        for key, e in PRESETS["panels"].items():
-            if e["status"] in ("glass", "untested", "not_attempted") or e.get("alias_of"):
-                continue
-            st = STREAMS["panels"][e["name"]]
-            W, H = e["width"], e["height"]
-            for cls, v in e["targets"].items():
-                if v["status"] not in ("equivalent", "differs"):
-                    continue
-                blob = bytes.fromhex(v["framed_hex"])
-                for m in v["modes"]:
-                    src = m.get("source")
-                    if src:
-                        ref = STREAMS["panels"][src["enum"]]["flows"][src["flow"]]
-                        refs = [(None, G.swap_gray_planes(ref) if src["planes_swapped"] else ref)]
-                    else:
-                        refs = [(r["rect"], r["tokens"]) for r in st["rects"].values()] if m["window"] \
-                            else [(None, st["flows"][m["name"]])]
-                        if m.get("init_from_full"):
-                            wake = [["RESET"], ["BUSY"]]
-                            unwake = lambda f: f[2:] if f[:2] == wake else f  # noqa: E731
-                            pre = G.full_init_prefix(unwake(st["flows"]["full"]))
-                            refs = [(rect, pre + unwake(ref)) for rect, ref in refs]
-                    for rect, ref in refs:
-                        with self.subTest(key=key, cls=cls, mode=m["name"], rect=rect):
-                            rc, got = G.run_replay(blob, str(m["index"]), cls, [W, H] + (rect or []))
-                            self.assertEqual(rc, 0)
-                            res = G.compare(G.strip_wake([tok(t) for t in ref]), G.strip_wake(got))
-                            self.assertEqual(res["equal"], v["status"] == "equivalent", res)
-                            n += 1
-                with self.subTest(key=key, cls=cls, mode="sleep"):
-                    rc, got = G.run_replay(blob, "sleep", cls, [W, H])
-                    self.assertEqual(rc, 0)
-                    ref = [tok(t) for t in st["flows"]["sleep"]]
-                    bleed = P.POST_SLEEP_BLEED.get(e["name"])
-                    if bleed:
-                        # the 2.x firmware's post-sleep bleed, outside bb_epaper's stream
-                        self.assertEqual(got[-1:], [("DELAY", bleed)])
-                        ref.append(("DELAY", bleed))
-                    else:
-                        self.assertNotIn(("DELAY", 200), got[-1:])
-                    self.assertEqual(G.compare(ref, got)["equal"], v["status"] == "equivalent")
-        self.assertGreaterEqual(n, 120)
 
     def test_window_mode_runs_on_bg22(self):
         """The bg22 view keeps WINDOW/FILL modes, and the BG22-built interpreter runs them."""
@@ -552,7 +496,7 @@ class Glass(unittest.TestCase):
                                     for w in ("wave_colour", "wave_edit")])
 
 
-@unittest.skipUnless(os.environ.get("OD_PANELS_STALE") == "1", "set OD_PANELS_STALE=1 (needs the bb_epaper clone)")
+@unittest.skipUnless(os.environ.get("OD_PANELS_STALE") == "1", "set OD_PANELS_STALE=1")
 class DisplayPresets(unittest.TestCase):
     """tests/host/display_presets.inc and ee02_spectra_preset.inc are copied from this database;
     catch them drifting."""

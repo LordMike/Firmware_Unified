@@ -52,7 +52,7 @@ shared/          target-agnostic. MUST NOT include any vendor SDK header.
   compress/      inflate engines (uzlib bit-serial, ROM tinfl adapter) behind one API
   hal/           abstract interfaces that targets implement (SPI, GPIO, timers, NVS, radio)
 targets/         one directory per target: chip drivers + build system + HAL implementation
-third_party/     vendored libraries: FastEPD (ESP32), the QR encoder, the boot logo; bb_epaper (host harness only)
+third_party/     vendored libraries: FastEPD (ESP32), the QR encoder, the boot logo
 tools/           protocol-header sync, provisioning, device CLI
 panels/          panel drive data: the drive presets hosts write to a display
 presets/         simple-config presets (board, display, power) and waveform table tools
@@ -60,10 +60,8 @@ docs/            architecture and migration notes
 ```
 
 `third_party/` sits outside `shared/` because its libraries select their IO backends by `#ifdef`
-and include vendor headers, so they can never satisfy the `shared/` rule. No firmware target
-compiles `bb_epaper`: every panel is driven from the config's drive packets (`shared/core/od_epd.c`).
-It stays vendored for the host panel-data harness (`tests/panels/`), which checks the drive
-presets against its recorded streams.
+and include vendor headers, so they can never satisfy the `shared/` rule. Every SPI panel is
+driven from the config's drive packets (`shared/core/od_epd.c`); there is no panel library.
 
 **Adding a device or display:** new devices and presets go in `presets/simple_config/` here
 (steps in [presets/simple_config/README.md](presets/simple_config/README.md)), with any new
@@ -261,8 +259,6 @@ cmake -S tests/host -B build -G Ninja && cmake --build build && ctest --test-dir
   against the ESP-IDF target; F1 and F2 are fixed, the other eight are open
 - [docs/F4_PORTABLE_BLE_LIFECYCLE_PLAN.md](docs/F4_PORTABLE_BLE_LIFECYCLE_PLAN.md) — proposed
   design for finding F4; no implementation is implied
-- [docs/BBEPAPER_IO_BACKENDS.md](docs/BBEPAPER_IO_BACKENDS.md) — how `bb_epaper` is ported to a
-  platform, which backend each target uses, and the open decision on owning the ESP-IDF one
 
 ## License
 
@@ -272,6 +268,6 @@ repo this one consolidates (`Firmware`, `Firmware_NRF54`, `Firmware_Silabs`, all
 before the first import.
 
 Vendored third-party code keeps its own licence and its own notice; do not relicense it on the
-way in. That applies to `bb_epaper` and `FastEPD` (Larry Bank), `uzlib`, SEGGER RTT, and any SDK
+way in. That applies to `FastEPD` (Larry Bank), `uzlib`, SEGGER RTT, and any SDK
 sources a target carries. Record the origin and licence of each vendored tree in the target
 README that pulls it in.

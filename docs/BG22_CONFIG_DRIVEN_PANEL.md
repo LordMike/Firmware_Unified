@@ -60,6 +60,6 @@ until the script is fixed.
 ## Scope
 
 **nordic-zephyr is config-driven too**, through the shared path `shared/core/od_display.c`
-(see docs/CONFIG_DRIVEN_DISPLAY.md); it no longer builds bb_epaper. **esp32-idf still uses
-bb_epaper**, so `third_party/bb_epaper` stays vendored for it. BG22 keeps its own adapter
+(see docs/CONFIG_DRIVEN_DISPLAY.md), as is esp32-idf; no target builds bb_epaper and it is no
+longer vendored. BG22 keeps its own adapter
 (`od_epd_adapter.cpp`, `od_epd_shim.cpp`) rather than od_display, for flash.

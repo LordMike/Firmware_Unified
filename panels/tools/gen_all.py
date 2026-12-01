@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
-"""Generate panels/generated/* from the bb_epaper reference streams and panels.yaml.
+"""Generate panels/generated/* from panels/derived_2x.json and panels.yaml.
 
     python3 panels/tools/gen_all.py           regenerate
     python3 panels/tools/gen_all.py --check   exit 1 if a committed output is stale
 
-Pipeline per legacy panel_ic_type (panels/panel_ids.json):
-  1. capture: build bb_epaper (BBEP_REF_REV) against the recording backend and record the
-     2.x full / fast / partial / sleep flows, plus the partial flow for three sub-rectangles
-     (tests/panels/harness/bbep_capture.cpp);
-  2. derive, once per target class (pdlib.CLASSES: the od_epd defaults, and BG22 without
-     WINDOW/FILL): normalise each flow, turn it into od_epd steps, move oversize
-     payloads into a LUT slot, give partial modes WINDOW/FILL where the class has them, encode
-     0xB1 / 0xAE / 0xAF (panels.yaml entries are encoded from the YAML instead);
-  3. replay: run the encoded packets through shared/core/od_epd.c built with that class's
-     limits and compare its bus stream with the bb_epaper one (README accepted differences);
-  4. emit drive_presets.json, bbep_streams.json and coverage.md.
+Per legacy panel_ic_type (panels/panel_ids.json):
+  - derived entries: the 2.x Firmware init/refresh/sleep flows, already turned into od_epd steps
+    and LUT slots per target class (pdlib.CLASSES) in panels/derived_2x.json, are encoded as
+    0xB1 / 0xAE / 0xAF. Their status (equivalent / differs / blocked) is the verdict recorded
+    when they were derived;
+  - panels.yaml entries are encoded from the YAML;
+  - every view is replayed through shared/core/od_epd.c built with that class's limits, to show
+    it runs;
+  - emit drive_presets.json and coverage.md.
 The IT8951 / FastEPD parallel ids get no sequence data: drive_presets.json `native_controllers`
 carries their 0xB3 display_controller packet and any native 0xAE modes, encoded from panels.yaml.
-Needs a C/C++ compiler and the bb_epaper clone (OD_BBEP_UPSTREAM); PyYAML only for the
-panels.yaml entries (falls back to the committed presets when it is missing).
+Needs a C compiler; PyYAML only for the panels.yaml entries (falls back to the committed presets
+when it is missing).
 """
 from __future__ import annotations
 
@@ -34,7 +32,7 @@ sys.path.insert(0, str(HERE))
 import pdlib as P  # noqa: E402
 
 OUT_PRESETS = P.GENERATED / "drive_presets.json"
-OUT_STREAMS = P.GENERATED / "bbep_streams.json"
+DERIVED = json.loads((P.PANELS / "derived_2x.json").read_text())
 OUT_COVERAGE = P.GENERATED / "coverage.md"
 
 FLOW_ORDER = ("full", "fast", "partial")
@@ -85,50 +83,6 @@ GRAY_SWAP_ON_GLASS = {"EP42B_400x300_4GRAY": 'HARDWARE_VERIFICATION_CHECKLIST.md
                       "EP154_200x200_4GRAY": 'HARDWARE_VERIFICATION_CHECKLIST.md § 1.54" BW (0x001A)'}
 
 
-def swap_gray_planes(toks: list[tuple]) -> list[tuple]:
-    """Exchange the commands that load the two image planes (1 <-> 2 in the stored codes)."""
-    at = [i - 1 for i, t in enumerate(toks) if t[0] == "IMAGE"]
-    assert len(at) == 2 and all(toks[i][0] == "CMD" for i in at), at
-    out = list(toks)
-    a, b = at
-    out[a] = (toks[a][0], toks[b][1]) + tuple(toks[a][2:])
-    out[b] = (toks[b][0], toks[a][1]) + tuple(toks[b][2:])
-    return out
-
-
-def tok_json(t: tuple) -> list:
-    out = []
-    for v in t:
-        if isinstance(v, bytes):
-            out.append(v.hex())
-        elif isinstance(v, tuple):
-            out.append(list(v))
-        else:
-            out.append(v)
-    return out
-
-
-def strip_wake(toks: list[tuple]) -> list[tuple]:
-    """begin_pass supplies the leading reset + wait; both sides drop it before comparing."""
-    return toks[2:] if toks[:2] == [("RESET",), ("BUSY",)] else toks
-
-
-def compare(ref: list[tuple], got: list[tuple]) -> dict:
-    a = P.comparable(P.expand_cs_both(ref))
-    b = P.comparable(got)
-    if a == b:
-        return {"equal": True}
-    i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
-    return {"equal": False, "first_diff": i, "ref_len": len(a), "got_len": len(b),
-            "ref": [tok_json(t) for t in a[i:i + 3]], "got": [tok_json(t) for t in b[i:i + 3]]}
-
-
-def run_replay(blob: bytes, mode: str, cls: str = "default",
-               geom: list[int] | None = None) -> tuple[int, list[tuple]]:
-    rc, lines = P.replay(blob, mode, cls, geom)
-    return rc, P.normalise(lines, "odepd")
-
-
 def frame_all(pk: list[tuple[int, int, bytes]]) -> bytes:
     return b"".join(P.frame(n, pid, body) for n, pid, body in pk)
 
@@ -163,15 +117,7 @@ def fits_class(stat: dict, cls: str) -> bool:
 
 # ----------------------------------------------------------------------------- derive
 
-def needed_caps(raw: list[tuple]) -> dict:
-    """Smallest packing target (8-byte steps) and step count at which this flow would fit."""
-    for lim in range(128, 2049, 8):
-        st, _, bl = P.fit_steps(raw, lim, max_steps=255)
-        if not bl:
-            return {"seq_max": lim, "steps": P.count_steps(st)}
-    return {"seq_max": None, "steps": None}
-
-
+# Derivation choices baked into derived_2x.json; kept here for the notes they add.
 # 2.x Firmware keeps these panels powered and initialised from the full refresh into a partial
 # (display_service.cpp panel_skips_reinit_on_partial_refresh), so bb_epaper's partial flow for
 # them has no driver output control (0x01: MUX, interlaced gate scan) or booster setup. 3.0
@@ -191,110 +137,29 @@ DROP_FLOWS = {"EP293_128x296": {"fast": "fast dropped by project decision after 
 PARTIAL_REINIT = {"EP426_800x480", "EP397_800x480"}
 
 
-def full_init_prefix(full: list) -> list:
-    """The full flow's tokens before the command that takes its first image plane."""
-    k = next(i for i, t in enumerate(full) if t[0] == "IMAGE")
-    return list(full[:k - 1])
+def _steps(steps: list) -> list[tuple]:
+    out = []
+    for st in steps:
+        st = [bytes.fromhex(x["hex"]) if isinstance(x, dict) else
+              tuple(tuple(kv) for kv in x) if st[0] == "window" and isinstance(x, list) else
+              bytes(x) if st[0] == "subst" and isinstance(x, list) else x for x in st]
+        out.append(tuple(st))
+    return out
 
 
-def partial_tokens(p: dict, window: bool) -> tuple[list[tuple], list[tuple[list[int] | None, list[tuple]]], list[str]]:
-    """-> (tokens to derive from, [(rect or None, reference tokens)], notes)."""
-    pre = full_init_prefix(strip_wake(P.normalise(p["flows"]["full"], "bbep"))) \
-        if p.get("partial_reinit") else []
-    full = pre + strip_wake(P.normalise(p["flows"]["partial"], "bbep"))
-    if not window or not p.get("rects"):
-        return full, [(None, full)], []
-    runs = [(r["rect"], pre + strip_wake(P.normalise(r["events"], "bbep")))
-            for _, r in sorted(p["rects"].items())]
-    wt, why = P.infer_window(runs, p["width"], p["height"])
-    if why:
-        return full, [(None, full)], [f"partial: WINDOW not derivable ({why}); whole-panel partial only"]
-    return wt, runs, []
+def frozen(name: str, cls: str) -> tuple[dict, dict]:
+    """-> (derived od_epd data, equivalence verdict) of a panel enum for a target class."""
+    v = DERIVED["views"][name][cls]
+    return thaw(v["derived"]), v["equivalence"]
 
 
-def derive(p: dict, cls: str, skip: frozenset[str] = frozenset()) -> dict:
-    c = P.CLASSES[cls]
-    layout = P.frame_layout(p)
-    scheme = P.native_scheme(p)
-    modes, blocked_modes, slots, notes = [], [], [], []
-    req: set[str] = set()
-    detail: dict[str, list[str]] = {}
-    for flow in FLOW_ORDER + tuple(p.get("gray_flows", {})):
-        if flow not in p["flows"] and flow not in p.get("gray_flows", {}):
-            continue
-        if flow in p.get("drop_flows", ()):
-            continue
-        if flow in skip:
-            blocked_modes.append({"name": flow, "blocked_on": ["CONFIG_SIZE"]})
-            continue
-        gray = p.get("gray_flows", {}).get(flow)
-        if gray is not None:
-            toks = strip_wake(P.normalise(gray["events"], "bbep"))
-            if gray["swap"]:
-                toks = swap_gray_planes(toks)
-            refs = [(None, toks)]
-            raw, r, bl = P.tokens_to_steps(toks, gray["layout"], "full")
-            steps, slot, bl2 = P.fit_steps(raw, c["seq_max"], max_steps=c["max_steps"])
-            bl = sorted(set(bl + bl2))
-            if slot and slot not in slots and len(slots) >= P.MAX_LUT_SLOTS:
-                bl.append("LUT_SLOTS")
-            if bl:
-                blocked_modes.append({"name": flow, "blocked_on": bl})
-                continue
-            slot_idx = 0xFF
-            if slot:
-                if slot not in slots:
-                    slots.append(slot)
-                slot_idx = slots.index(slot)
-            req.update(r)
-            modes.append({"flow": flow, "steps": steps, "slot": slot_idx,
-                          "planes": sum(1 for t in toks if t[0] == "IMAGE"), "scheme": gray["scheme"],
-                          "refs": refs, "window": False,
-                          "source": {"enum": gray["enum"], "flow": gray["flow"],
-                                     "planes_swapped": gray["swap"]}})
-            continue
-        if flow == "partial":
-            toks, refs, n = partial_tokens(p, c["window"])
-            notes += n
-        else:
-            toks = strip_wake(P.normalise(p["flows"][flow], "bbep"))
-            refs = [(None, toks)]
-        raw, r, bl = P.tokens_to_steps(toks, layout, flow)
-        steps, slot, bl2 = P.fit_steps(raw, c["seq_max"], max_steps=c["max_steps"])
-        bl = sorted(set(bl + bl2))
-        nimg = sum(1 for t in toks if t[0] == "IMAGE")
-        if bl:
-            bm = {"name": flow, "blocked_on": bl, "seq_bytes": len(P.encode_steps(steps)),
-                  "steps": P.count_steps(steps)}
-            if {"SEQ_MAX", "MAX_STEPS"} & set(bl):
-                bm["fits_with"] = needed_caps(raw)
-            blocked_modes.append(bm)
-            detail[flow] = bl
-            continue
-        slot_idx = 0xFF
-        if slot:
-            if slot not in slots:
-                slots.append(slot)
-            slot_idx = slots.index(slot)
-        req.update(r)
-        modes.append({"flow": flow, "steps": steps, "slot": slot_idx, "planes": nimg,
-                      "scheme": 0 if flow == "partial" else scheme, "refs": refs,
-                      "window": any(s[0] in ("window", "fill") for s in steps),
-                      **({"init_from_full": True} if flow == "partial" and p.get("partial_reinit") else {})})
-    sleep_toks = P.normalise(p["flows"]["sleep"], "bbep")
-    if p.get("bleed_ms"):
-        sleep_toks = sleep_toks + [("DELAY", p["bleed_ms"])]
-    sst, sr, sbl = P.tokens_to_steps(sleep_toks, layout, "sleep")
-    sst, _, sbl2 = P.fit_steps(sst, P.SLEEP_MAX, allow_lut=False, max_steps=c["max_steps"])
-    sbl = sorted(set(sbl + sbl2))
-    if sbl:
-        detail["sleep"] = sbl
-    req.update(sr)
-    if len(slots) > P.MAX_LUT_SLOTS:
-        detail["lut_slots"] = ["LUT_SLOTS"]
-    return {"layout": layout, "scheme": scheme, "modes": modes, "modes_blocked": blocked_modes,
-            "slots": slots, "sleep_steps": sst, "sleep_ref": sleep_toks, "sleep_blocked": sbl,
-            "requires": sorted(req), "detail": detail, "notes": notes}
+def thaw(d: dict) -> dict:
+    d = json.loads(json.dumps(d))
+    d["slots"] = [bytes.fromhex(x["hex"]) for x in d["slots"]]
+    d["sleep_steps"] = _steps(d["sleep_steps"])
+    for m in d["modes"]:
+        m["steps"] = _steps(m["steps"])
+    return d
 
 
 # BWRY code order seen on glass where bb_epaper's pColorLookup draws yellow and red swapped.
@@ -347,48 +212,24 @@ def encode_derived(p: dict, d: dict) -> list[tuple[int, int, bytes]]:
     return pk
 
 
-def equivalence(p: dict, d: dict, blob: bytes, cls: str) -> dict:
-    W, H = p["width"], p["height"]
-    eq: dict = {"modes": {}, "sleep": None}
-    for i, m in enumerate(d["modes"]):
-        res = []
-        for rect, ref in m["refs"]:
-            geom = [W, H] + (rect or [])
-            rc, got = run_replay(blob, str(i), cls, geom)
-            res.append({"rc": rc, "rect": rect, **compare(ref, strip_wake(got))})
-        bad = next((x for x in res if not (x["rc"] == 0 and x["equal"])), None)
-        eq["modes"][str(i)] = bad or {"rc": 0, "equal": True,
-                                      **({"rects": [x["rect"] for x in res]} if res[0]["rect"] else {})}
-    if not d["sleep_blocked"]:
-        rc, got = run_replay(blob, "sleep", cls, [W, H])
-        eq["sleep"] = {"rc": rc, **compare(d["sleep_ref"], got)}
-    eq["all_equal"] = all(v["rc"] == 0 and v["equal"] for v in eq["modes"].values()) and \
-        (eq["sleep"] is None or (eq["sleep"]["rc"] == 0 and eq["sleep"]["equal"]))
-    return eq
-
-
 def gray_source_packets(bw_enum: str, gray_enum: str) -> list[tuple[int, bytes]]:
     """(packet id, body) of a BW enum's derived drive data with the gray enum's full flow as
     gray4 (bb_epaper plane order), for builders that need a gray flow of a panel with no entry."""
-    cap = P.capture(P.BBEP_REF_REV)
-    p, g = cap["panels"][bw_enum], cap["panels"][gray_enum]
-    p["gray_flows"] = {"gray4": {"events": g["flows"]["full"], "layout": P.frame_layout(g),
-                                 "scheme": P.native_scheme(g), "swap": False, "enum": gray_enum,
-                                 "flow": "full"}}
-    return [(pid, body) for _, pid, body in encode_derived(p, derive(p, "default"))]
+    p = panel(bw_enum)
+    d = thaw(DERIVED["gray_sources"][f"{bw_enum}+{gray_enum}"])
+    return [(pid, body) for _, pid, body in encode_derived(p, d)]
+
+
+def panel(name: str) -> dict:
+    return {"name": name, **DERIVED["panels"][name]}
 
 
 def class_view(p: dict, cls: str, glass_pk=None, glass_modes=None) -> dict:
     """Drive data for one target class. glass_pk: the panels.yaml packets (not re-derived)."""
     W, H = p["width"], p["height"]
-    # Gray modes ride on the BW panel's config: drop them, last first, until the class's cap fits.
+    # Derived views come frozen per class (gray modes already dropped where the cap needed it).
     if glass_pk is None:
-        d = derive(p, cls)
-        gray = list(p.get("gray_flows", {}))
-        skip: set[str] = set()
-        while gray and P.TYPICAL_BASE + len(frame_all(encode_derived(p, d))) > P.CLASSES[cls]["config"]:
-            skip.add(gray.pop())
-            d = derive(p, cls, frozenset(skip))
+        d, eq = frozen(p["name"], cls)
     v: dict = {"limits": {k: P.CLASSES[cls][k] for k in ("seq_max", "max_steps", "window")}}
     if glass_pk is not None:
         pk = glass_pk
@@ -411,7 +252,6 @@ def class_view(p: dict, cls: str, glass_pk=None, glass_modes=None) -> dict:
                              d["detail"].get("sleep", []) + d["detail"].get("lut_slots", [])))
         if not d["modes"] or d["modes"][0]["flow"] != "full":
             blocked = sorted(set(blocked + (["NO_FULL_FLOW"] if "full" not in d["detail"] else [])))
-        eq = equivalence(p, d, blob, cls)
         if blocked:
             status = "blocked"
         elif eq["all_equal"]:
@@ -545,12 +385,10 @@ def apply_glass_reports(key: str, views: dict[str, dict], reports: list[dict]) -
     return stale
 
 
-def build(prev: dict | None) -> tuple[dict, dict, str]:
+def build(prev: dict | None) -> tuple[dict, str]:
     ids = json.loads((P.PANELS / "panel_ids.json").read_text())["ids"]
     for cls in P.CLASSES:
         P.build_replay(cls)
-    cap = P.capture(P.BBEP_REF_REV)
-    vend = P.capture(P.BBEP_VENDORED_REV)
     yml = load_yaml()
     reports = load_glass_reports()
     known = set(ids)
@@ -560,35 +398,12 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
     stale_reports: list[dict] = []
     prev_entries = (prev or {}).get("panels", {})
 
-    streams = {"bb_epaper": cap["bb_epaper"], "panels": {}}
-    drift = []
-    for name, p in cap["panels"].items():
-        streams["panels"][name] = {
-            "chip": p["chip"], "flags": P.flag_names(p["flags"]), "width": p["width"],
-            "height": p["height"],
-            "flows": {f: [tok_json(t) for t in P.normalise(ev, "bbep")] for f, ev in p["flows"].items()},
-            "rects": {k: {"rect": r["rect"], "tokens": [tok_json(t) for t in P.normalise(r["events"], "bbep")]}
-                      for k, r in sorted((p.get("rects") or {}).items())}}
-        v = vend["panels"].get(name)
-        if v is None:
-            drift.append(f"{name}: absent in {P.BBEP_VENDORED_REV}")
-        else:
-            diff = [f for f in p["flows"] if P.normalise(p["flows"][f], "bbep") !=
-                    P.normalise(v["flows"].get(f, []), "bbep")]
-            if diff:
-                drift.append(f"{name}: {', '.join(diff)} differ in {P.BBEP_VENDORED_REV}")
-
     gray_notes: dict[str, list[str]] = {}
     for gkey, (bw, flows) in GRAY_INTO.items():
-        g = cap["panels"][ids[gkey]["bb_epaper_enum"]]
-        b = cap["panels"][ids[bw]["bb_epaper_enum"]]
+        g = panel(ids[gkey]["bb_epaper_enum"])
         swap = list(g["lookup"][:4]) == GRAY_LOOKUP_V2
         glass = ids[gkey]["bb_epaper_enum"] in GRAY_SWAP_ON_GLASS
         swap ^= glass
-        for flow, name in flows.items():
-            b.setdefault("gray_flows", {})[name] = {
-                "events": g["flows"][flow], "layout": P.frame_layout(g), "scheme": P.native_scheme(g),
-                "swap": swap, "enum": ids[gkey]["bb_epaper_enum"], "flow": flow}
         if flows:
             gray_notes.setdefault(bw, []).append(
                 f"{', '.join(flows.values())}: the {', '.join(flows)} flow of {ids[gkey]['bb_epaper_enum']} "
@@ -602,7 +417,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
             continue
         num = idinfo["panel_ic_type"]
         enum = idinfo["bb_epaper_enum"]
-        p = cap["panels"].get(enum)
+        p = panel(enum) if enum in DERIVED["panels"] else None
         if p is None and num in yml:
             # A panels.yaml entry with no bb_epaper capture: the YAML is the only source.
             ent = yml[num]
@@ -688,16 +503,8 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
                                       "not measured on this panel")
             e["notes"].append("DOUBT: 0xB1 code_map is carried but od_epd_cfg never applies it")
             views = {cls: class_view(p, cls, pk, json.loads(json.dumps(gmodes))) for cls in P.CLASSES}
-            # bb_epaper comparison for the record only: the glass sequences are not derived from it
-            if "full" in p["flows"]:
-                rc, got = run_replay(frame_all(pk), "0", "default", [p["width"], p["height"]])
-                ref = strip_wake(P.normalise(p["flows"]["full"], "bbep"))
-                for v in views.values():
-                    v["equivalence"] = {"modes": {"0": {"rc": rc, **compare(ref, strip_wake(got))}},
-                                        "sleep": None, "all_equal": False}
-            else:
-                for v in views.values():
-                    v["equivalence"] = None
+            for v in views.values():
+                v["equivalence"] = None
         else:
             if native == 0:
                 p["budget_key"] = int(key, 16)
@@ -755,7 +562,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
 
     presets = {
         "schema": "opendisplay.drive_presets", "schema_version": 1, "schema_minor": SCHEMA_MINOR,
-        "sources": {"bb_epaper": cap["bb_epaper"], "bb_epaper_vendored": P.BBEP_VENDORED_REV,
+        "sources": {"bb_epaper": DERIVED["bb_epaper"],
                     "panel_ids": json.loads((P.PANELS / "panel_ids.json").read_text())["sources"],
                     "panels_yaml_sha256": P.sha256(P.PANELS / "panels.yaml")},
         "caps": {**P.CAPS, "typical_base_config_bytes": P.TYPICAL_BASE,
@@ -775,8 +582,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
                        for k, v in REPLACED.items()}},
         "native_controllers": native_controllers(prev),
     }
-    streams["drift_vs_vendored"] = drift
-    return presets, streams, coverage_md(out, drift, bg22_out, stale_reports)
+    return presets, coverage_md(out, bg22_out, stale_reports)
 
 
 def _why(e: dict, v: dict) -> str:
@@ -789,7 +595,7 @@ def _why(e: dict, v: dict) -> str:
     return ", ".join(v.get("blocked_on") or [])
 
 
-def coverage_md(out: dict, drift: list[str], bg22_out: dict, stale_reports: list[dict]) -> str:
+def coverage_md(out: dict, bg22_out: dict, stale_reports: list[dict]) -> str:
     lines = ["# Drive-data coverage", "",
              "Generated by `panels/tools/gen_all.py`; do not edit. `default` = od_epd defaults "
              f"({P.CLASSES['default']['max_steps']} steps, WINDOW/FILL; ESP32, Nordic); `bg22` = "
@@ -845,8 +651,6 @@ def coverage_md(out: dict, drift: list[str], bg22_out: dict, stale_reports: list
         need = b["full_needs"]
         need_s = f"{need['seq_max']} B / {need['steps']} steps" if need else "-"
         lines.append(f"| {k} | {b['name']} | {','.join(b['blocked_on'])} | {need_s} |")
-    lines += ["", f"## bb_epaper drift {P.BBEP_REF_REV} vs vendored {P.BBEP_VENDORED_REV}", ""]
-    lines += [f"- {x}" for x in drift] or ["- none"]
     return "\n".join(lines) + "\n"
 
 
@@ -855,8 +659,8 @@ def main() -> int:
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     prev = json.loads(OUT_PRESETS.read_text()) if OUT_PRESETS.exists() else None
-    presets, streams, cov = build(prev)
-    targets = [(OUT_PRESETS, presets), (OUT_STREAMS, streams)]
+    presets, cov = build(prev)
+    targets = [(OUT_PRESETS, presets)]
     if a.check:
         stale = [str(path) for path, obj in targets
                  if not path.exists() or json.loads(path.read_text()) != json.loads(json.dumps(obj))]

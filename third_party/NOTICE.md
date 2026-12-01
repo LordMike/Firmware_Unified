@@ -8,145 +8,20 @@ tree."* MIGRATION.md § "Risks to watch" adds the rule that decided the pruning 
 what a blob's pruned form is before its first commit, not after it has been bumped twice."*
 
 `third_party/` is deliberately **outside `shared/`** and is not scanned by the boundary check.
-`bb_epaper` selects its IO backend by `#ifdef` and every backend includes vendor headers, so it
-can never satisfy the `shared/` rule — but it is still *one* vendored copy for all targets, not
-a per-target fork. Do not "fix" this by moving it into `shared/`.
+FastEPD selects its IO by `#ifdef` and includes vendor headers, so it can never satisfy the
+`shared/` rule. Do not "fix" this by moving it into `shared/`.
 
 ---
 
-## bb_epaper
+## bb_epaper — removed
 
-> **3.0 (2026-11): no firmware target compiles bb_epaper.** Every target drives its panel from
-> the config's drive packets (`shared/core/od_epd.c` via `od_display.c`); tools/check.sh ratchets
-> "nordic: no panel library" / "esp32: no panel library" enforce it. The tree stays vendored for
-> the host-only panel-data harness (`tests/panels/harness/`, `panels/tools/gen_all.py`), which
-> records bb_epaper's streams as the reference the drive presets are proven against. The notes
-> below describe the 2.x-era ESP32 integration and are kept for the record; the
-> `od_hal_panel` / `od_panel_ops` destination they name was deleted.
+Not vendored any more. No firmware target compiled it since 3.0: every target drives its panel
+from the config's drive packets (`shared/core/od_epd.c`), and the tools/check.sh ratchets
+"nordic: no panel library" / "esp32: no panel library" keep it out. The drive data derived from
+its 2.x streams (bitbank2/bb_epaper `4edfa7f`, the revision Firmware 2.x pinned) is kept as od_epd
+steps in `panels/derived_2x.json`.
 
-> **RESOLVED 2026-08-04 -- bb_epaper needs NO Arduino surface on this target.** The open
-> decision below ("replacing `esp_generic.inl` with an in-project backend as the other two
-> targets already did") was taken: `targets/esp32-idf/panel/od_bbep.cpp` replaces the vendored
-> `bb_epaper.cpp` and supplies our own IDF backend, `panel/od_bbep_idf_io.inl`. Consequences
-> worth stating, because earlier notes across this repo assumed otherwise:
->
-> * **Zero edits to vendored files.** The glue TU is replaced rather than its `#ifdef` chain
->   patched, so there is no fifth `OD-PATCH` and nothing new joins the re-verify list.
-> * `arduino_io.inl` and `esphome_io.inl` are **never compiled**, and `bb_epaper.h`'s
->   `#include <Arduino.h>` sits behind `#ifdef ARDUINO`, which this build does not define.
-> * Dropping the unused `BBEPAPER` C++ class removed the only consumer of `pinMode()` (13
->   calls) and `millis()` (6), which is why the backend contract is nine functions, not eleven.
->
-> **So the FastEPD vendor adapter is FastEPD's alone.** Any text claiming the permanent adapter
-> exists for both libraries, or that it must own `delay()`/`delayMicroseconds()`/`millis()`/
-> `ledc_compat.h`, predates this and is wrong.
->
-> **`third_party/bb_epaper/src` is no longer on the component include path** (2026-08-04).
-> `main/CMakeLists.txt` grants it per-source; an unlisted file including `<bb_epaper.h>` fails
-> to compile. Same for `third_party/FastEPD/src`. This is containment, not abstraction -- the
-> destination is `od_hal_panel` / `od_panel_ops`.
-
-> **Backend analysis:** [docs/BBEPAPER_IO_BACKENDS.md](../docs/BBEPAPER_IO_BACKENDS.md) covers how
-> bb_epaper selects an IO backend, the five-function contract a backend must satisfy, a
-> function-by-function comparison of `esp_generic.inl` against `arduino_io.inl` (the backend the
-> shipped fleet runs), the full defect inventory for `esp_generic.inl`, and the open decision on
-> replacing it with an in-project backend as the other two targets already did. Read it before
-> adding a fifth patch below.
-
-| | |
-|---|---|
-| Author | Larry Bank (BitBank Software, Inc.) |
-| Upstream | https://github.com/bitbank2/bb_epaper |
-| Vendored from | https://github.com/davelee98-creator/bb_epaper — a fork, **now fast-forwarded to upstream and carrying no unique commits** (verified: `git log upstream/main..main` is empty) |
-| Revision | `5dccfbb` ("Added support for the Seeed reTerminal E1004 and its 13.3 Spectra6 1200x1600 panel") |
-| Licence | **GPL-3.0-or-later** |
-| Vendored | 2026-07-25 at the ESP32 phase-B import; **re-vendored 2026-08-05** (was `2ef09a1`, "Fixed 4.26 again") |
-
-**Pruned on the way in — 6.6 MB → 492 KB.** Kept `src/`, the four `esp_idf/*.inl` backends,
-`CMakeLists.txt`, `LICENSE`, `README.md`. Dropped the example projects under `esp_idf/`
-(`Spectra6`, `mini_epaper_s3`, `hello_world_c`, `hello_world_cpp`), `Fonts/`, `examples/`,
-`fontconvert/`, `imageconvert/`, and the `ch32v`/`macos`/`rpi`/`rpi_pico` ports. None is
-reachable from a firmware build.
-
-### Re-vendor 2026-08-05 — what the bump changed
-
-Taken for `s3-e1004`: upstream added `EPD_SEEED_E1004` / `EP133_SPECTRA_1200x1600`, the 13.3"
-Spectra6 panel that board needs and that no earlier revision had. 76 panels → 78.
-
-**IT WAS NOT A DROP-IN. The backend contract changed twice**, and both breaks were compile
-errors rather than silent behaviour changes, which is the only reason this was cheap:
-
-1. **`iCS1Pin` was REMOVED** from `BBEPDISP`. `iCSPin` *is* CS1 now, and dual-controller panels
-   are addressed through a new `cs_mode` field (`CMD_CS1` / `CMD_CS2` / `CMD_CS1_CS2`) instead
-   of mutating `iCSPin` around each write. Both target backends set `iCS1Pin` and the Zephyr
-   composite helpers restored CS through it; all of that is gone.
-2. **`bbepWriteCmdData()` joined the contract** — `bb_ep.inl` calls it directly, so a backend
-   without it no longer links. Both backends now implement it, modelled on `arduino_io.inl`:
-   command byte with DC low then payload with DC high, all inside ONE CS assertion.
-
-`cs_mode` gating went in at each backend's single CS seam rather than at the eight sites
-`arduino_io.inl` repeats it across. Both treat `cs_mode == 0` as `CMD_CS1`, because a
-memset-zeroed `BBEPDISP` — which is how both targets create theirs — would otherwise assert no
-CS line at all and the panel would sit silent.
-
-### Local patches — re-verified at the 2026-08-05 bump
-
-**One of the three retired: upstream fixed it.** `bb_ep.inl` no longer defines
-`epd42yr_init_full` twice, and the panel table references the surviving definition correctly.
-The `OD-PATCH` is deleted rather than carried, and the re-verify list shrinks to two.
-
-The other two are still unfixed upstream and are re-applied:
-
-The tree does not compile as vendored. Two defects, each fixed with a one-line change tagged
-`OD-PATCH` so a future bump can find them:
-
-1. ~~`src/bb_ep.inl` defined `epd42yr_init_full` twice~~ — **FIXED UPSTREAM at `5dccfbb`; patch
-   retired 2026-08-05.**
-2. **`src/bb_epaper.h` declared `void delay(int)` while `esp_idf/esp_generic.inl` defines
-   `void delay(long)`.** Two different overloads of the library's own function, so any
-   `delay(uint32_t)` call inside the library was ambiguous. The declaration now says `long`.
-
-Both are bugs in the library itself, not incompatibilities with this repo — worth reporting
-upstream, and worth checking against `bitbank2/bb_epaper` to see whether the fork introduced
-them. Re-apply or re-verify on every bump.
-
-### `esp_idf/esp_generic.inl` is UNPATCHED and UNUSED (reverted 2026-08-03)
-
-This file is byte-identical to upstream `~/bb_epaper/esp_idf/esp_generic.inl` (295 lines) and
-**is not compiled.** Do not patch it. Do not read it to understand how this target drives a
-panel — it does not.
-
-The ESP32 target uses its own backend, `targets/esp32-idf/panel/od_bbep_idf_io.inl`, selected by
-`targets/esp32-idf/panel/od_bbep.cpp` replacing `bb_epaper.cpp`'s 52 lines of glue rather than
-by patching its `#ifdef` chain. That is why nothing here needs an `OD-PATCH` any more, and why
-`bb_epaper.cpp` is excluded in `main/CMakeLists.txt`.
-
-**It carried four `OD-PATCH` sites and they are all gone.** Kept for the record, because the
-history is the argument for owning the backend rather than patching upstream's:
-
-1. **`bbepInitIO()` was not re-entrant** — it called `spi_bus_initialize()` on every cold panel
-   bring-up while the file contained no `spi_bus_free()` anywhere, so bring-up #2 could only
-   `assert()`. `epdSessionAcquire()` re-acquires the panel per transfer, making the panic
-   guaranteed on the first image upload after the boot screen. Invisible under Arduino, which
-   used `src/arduino_io.inl` and shared the application's global `SPI` object, so
-   `SPI.begin()`/`SPI.end()` happened to pair across the library boundary.
-2. **The first fix for (1) was wrong**, and instructively so: guarding the block behind an
-   "already initialised" flag stranded SCLK/MOSI, because project code revokes the pad routing
-   between bring-ups (`configureDisplayPinsLowPower()` → `pinMode()` → `gpio_config()`) and
-   `spi_bus_initialize()` is the only call that restores it. The peripheral stayed healthy and
-   connected to nothing: every transfer returned `ESP_OK` and the screen never changed.
-3. Two supporting edits — an `esp_log.h` include so the file could warn at all, and `#if 0`
-   around its Arduino-core/libc reimplementation (`delay`, `millis`, `mymemset`, `i2str`, …)
-   which collided with `compat/arduino_compat.h`.
-
-None of that was the cause of the 16–21 s cold bring-up it was chased for; that was BUSY-wait
-expiry inside `bb_ep.inl`, measured at 5 s a time. See
-[docs/BBEPAPER_IO_BACKENDS.md](../docs/BBEPAPER_IO_BACKENDS.md) § 8.
-
-**Why the file is reverted rather than deleted.** A re-vendor would restore it, so deleting it
-makes the vendored tree diverge from upstream by omission — harder to verify than a file that
-matches. Pristine and unused is a state a `diff` against upstream confirms in one command;
-absent is not.
+---
 
 ## FastEPD
 
@@ -165,37 +40,6 @@ absent is not.
 
 Apache-2.0 code vendored inside a GPL-3.0 work is fine; the combined work is GPL-3.0 and this
 tree keeps its own licence and notice. Do not relicense it.
-
-### ~~The vendored bb_epaper cannot build `s3-e1004` — wrong fork~~ — RETIRED 2026-08-05
-
-**The E1004 board variant is retired. There is no `boards/s3-e1004.cmake` and none is wanted.**
-
-This section described a real blocker that no longer has a subject. Kept as a short record
-rather than deleted, because "why is there no fragment for this board" is a question the
-repository will be asked again.
-
-Both halves of the blocker dissolved on the same day, from opposite directions:
-
-- **The fork requirement went away.** `bitbank2/bb_epaper` merged E1004 support upstream
-  (`5dccfbb`, "Added support for the Seeed reTerminal E1004 and its 13.3 Spectra6 1200x1600
-  panel"), so the `limengdu` fork this section pointed at is obsolete. The re-vendor at
-  `5dccfbb` brought `EPD_SEEED_E1004` and `EP133_SPECTRA_1200x1600` into the tree, and the
-  panel is handled by the core: the table entry carries `BBEP_7COLOR | BBEP_SPLIT_BUFFER` and
-  `bb_ep.inl` drives the dual-CS refresh itself through `cs_mode = CMD_CS1_CS2`.
-- **`BBEP_T133A01` and `e1004_write_stream_bytes()` no longer exist.** Upstream replaced that
-  whole `#ifdef`-guarded stream with the `cs_mode` model, so the second half of the blocker --
-  `SPI.writeBytes()` with nothing calling `SPI.begin()` -- has no code left to fix.
-
-**And the board variant itself is retired**, so even the remaining work is moot. For the record,
-had it not been: the source env `esp32-s3-E1004` differed from `esp32-s3-N32R8-extuart` by
-exactly one build flag, `OPENDISPLAY_ZLIB_WINDOW_BITS=15`. Everything panel-specific -- pins,
-controller type, and the second chip-select -- comes from the runtime config blob's
-`DisplayConfig`, which carries `cs_pin_2` precisely for "panels split over 2 drivers
-(dual-controller Spectra)". A fragment would have been three lines, not a driver.
-
-**The panel support stays in the tree** and is not dead weight: it arrived with an ordinary
-upstream re-vendor, not as E1004-specific work, and any future dual-controller Spectra panel
-configured through `DisplayConfig` uses the same core path.
 
 ### FastEPD has no ESP-IDF IO backend — OD-PATCH applied
 
@@ -236,53 +80,21 @@ explanatory note on `it8951WriteData()`.
 
 **Why not just define `ARDUINO`.** Tried, and rejected: it also selects FastEPD's Arduino
 font/`Print`/`PROGMEM` surface (`pgm_read_*`, `memcpy_P`, `ledcAttach`, `TwoWire::setTimeout`)
-— an entire Arduino core rather than an IO backend — and `bb_epaper` reads the same macro to
-choose *its* backend and must keep the `esp_idf` one.
+— an entire Arduino core rather than an IO backend.
 
 **Retiring it.** The upstream-shaped fix is an `esp_idf_io.inl` in FastEPD selected by
 `ESP_PLATFORM`. When that exists, delete both the patch and the CMake define. Until then, note
 that a vendored library's Arduino dependency does not end with the application port. `compat/`
-was deleted on 2026-08-16; what FastEPD needs moved into `targets/esp32-idf/vendor/fastepd/` and
-what bb_epaper needs into `targets/esp32-idf/panel/od_bbep_idf_io.inl`, each owned by the
-backend that wants it.
+was deleted on 2026-08-16; what FastEPD needs lives in `targets/esp32-idf/vendor/fastepd/`.
 
 ---
 
-## The Group5 collision — the same code, twice, under two licences
+## Group5
 
-`bb_epaper` and `FastEPD` **both ship `Group5.cpp`, `Group5.h`, `bb_ep_gfx.inl`, `g5dec.inl`,
-`g5enc.inl` and `arduino_io.inl`.** Same author, overlapping history — and the copies are *not*
-identical. The licence headers differ:
-
-```
-bb_epaper/src/Group5.cpp:  SPDX-License-Identifier: GPL-3.0-or-later
-FastEPD/src/Group5.cpp:    (no SPDX header; FastEPD as a whole is Apache-2.0)
-```
-
-`Group5.cpp` is the only overlapping file that is *compiled* (the `.inl` files are includes), so
-it is the only one that produces duplicate symbols at link time.
-
-**The source repo's answer was `-Wl,--allow-multiple-definition`**, with the comment *"FastEPD
-and bb_epaper both ship bb_ep_gfx/Group5; we only use FastEPD buffer+update APIs."* That flag
-tells the linker to silently keep whichever definition it saw first — which means the effective
-G5 codec depends on link order, and a divergence between the two copies becomes a bug nobody can
-see in the source.
-
-**This repo does not carry that flag, and the collision no longer arises.** The ESP32 firmware
-does not link bb_epaper: SPI panels are driven from the config's drive packets
-(`shared/core/od_display.c`), and FastEPD is compiled only on FastEPD boards. So exactly one copy
-of `Group5.cpp` and `bb_ep_gfx.inl` is ever built, FastEPD's, and `FastEPD.cpp` includes its
-`bb_ep_gfx.inl` exactly as upstream does.
-
-That matters beyond tidiness: `FastEPD.inl` declares `bbepSetPixel2Clr` and
-`bbepSetPixelFast2Clr` extern and installs them as its 1-bpp pixel setters. While FastEPD's
-drawing layer had internal linkage beside a linked bb_epaper, those references resolved to
-bb_epaper's copies, which read the pointer as a `BBEPDISP`. They now resolve to FastEPD's own.
-FastEPD's 1-bpp mode is not exercised by this firmware's upload paths and has not been run on
-hardware either way.
-
-bb_epaper stays vendored under `third_party/bb_epaper/`; whether any other target still needs it
-is that target's question, not this one's.
+`FastEPD` ships `Group5.cpp`, `bb_ep_gfx.inl` and the G5 codec `.inl`s that bb_epaper also
+ships. With bb_epaper gone there is one copy, FastEPD's, and no `--allow-multiple-definition`
+link flag. `FastEPD.inl` installs its own `bbepSetPixel2Clr` / `bbepSetPixelFast2Clr` as its
+1-bpp pixel setters; that mode is not used by this firmware's upload paths.
 
 ---
 

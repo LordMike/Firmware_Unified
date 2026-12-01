@@ -127,6 +127,5 @@ LM20 XIAO D1/D2/D3 are P1.31/30/29 and need the high-pin form. Use the nRF54 too
 ## Layout
 
 - `src/` — OpenDisplay application (BLE, protocol, display, optional CS)
-- `third_party/bb_epaper/` — vendored library with `nrf54_zephyr_io.inl`
 - `zephyr/` — CMakeLists.txt, prj.conf, overlays
 - `build.sh` / `flash.sh` / `ncs-env.sh` — NCS build helpers

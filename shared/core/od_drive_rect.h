@@ -15,8 +15,8 @@
  * temp_policy SUBSTITUTE refuses instead, and a built-in controller asks rather than falling
  * back to a full refresh.
  *
- * The flag and the tail fields are not yet in opendisplay_protocol.h / opendisplay_structs.h;
- * the fallbacks below give them their reserved values until a sync carries them.
+ * The RECT flag is opendisplay_protocol.h 2.6; the 0xAE tail fields and mode flags are
+ * opendisplay_structs.h 2.9.
  */
 #ifndef OD_DRIVE_RECT_H
 #define OD_DRIVE_RECT_H
@@ -24,28 +24,16 @@
 #include "od_color.h"
 #include "od_span.h"
 #include "opendisplay_protocol.h"
+#include "opendisplay_structs.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifndef DRIVE_WRITE_FLAG_RECT
-#define DRIVE_WRITE_FLAG_RECT 0x10u
-#endif
-
 /* [x:2][y:2][w:2][h:2] LE, after old_etag and before uncompressed_size. */
 #define OD_DRIVE_RECT_LEN 8u
 
-/* 0xAE tail, ext_version 1: [ext_version][mode_flags][budget_cost][scrub_before][hold_mask]
- * [held_k_code][rect_align]. Fields past the core may be left off. */
-#define OD_DRIVE_MODE_EXT_VERSION    1u
-#define OD_DRIVE_MODE_EXT_OFF_FLAGS  1u
-#define OD_DRIVE_MODE_EXT_OFF_ALIGN  6u
-#ifndef OD_DRIVE_MODE_FLAG_AREA
-#define OD_DRIVE_MODE_FLAG_AREA 0x02u
-#endif
-#ifndef OD_DRIVE_MODE_FLAG_FAST
-#define OD_DRIVE_MODE_FLAG_FAST 0x04u
-#endif
+/* 0xAE tail, ext_version 1 (OD_DRIVE_MODE_EXT_*): [ext_version][mode_flags][budget_cost]
+ * [scrub_before][hold_mask][held_k_code][rect_align]. Fields past the core may be left off. */
 /* rect_align 0 (or absent): x and w multiples of 8, the byte-addressed RAM X of SPI controllers. */
 #define OD_DRIVE_RECT_ALIGN_DEFAULT 8u
 
