@@ -23,6 +23,8 @@ required for now: a version without one is released with notes that say so.
 - Simple-config board presets for the Seeed ePaper Driver Board for XIAO (nRF52840, nRF54L15,
   ESP32-C3/C6/S3). It has BUSY on D2; the existing XIAO presets are for the Breakout Board
   (BUSY on D5), which timed out after every refresh on a Driver Board (#141).
+- Work-in-progress simple-config board presets for the paperlesspaper OpenPaper 7 and
+  OpenPaper L (ESP32-C6, Spectra 6), from the vendor's schematics; not yet run on hardware (#132).
 
 ### Changed
 

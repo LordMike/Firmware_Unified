@@ -4940,6 +4940,174 @@
     "bytes": 2812,
     "with_options": 3008
    }
+  },
+  {
+   "id": "paperlesspaper-openpaper-7",
+   "index": 42,
+   "name": "paperlesspaper OpenPaper 7 (WIP, untested)",
+   "target": "esp32",
+   "drive_class": "default",
+   "config_cap": 4096,
+   "connector_pins": [
+    50
+   ],
+   "supports_encryption": true,
+   "defaults": {
+    "display": "ep73-spectra-800x480"
+   },
+   "install": {
+    "type": "esp32",
+    "board": "c6-n4",
+    "firmwareLetter": "O",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
+   },
+   "fields": {
+    "system_config": {
+     "ic_type": 4,
+     "communication_modes": 1,
+     "device_flags": 0,
+     "pwr_pin": 255
+    },
+    "manufacturer_data": {
+     "manufacturer_id": 8,
+     "board_type": 0,
+     "board_revision": 1
+    },
+    "display": {
+     "reset_pin": 1,
+     "busy_pin": 18,
+     "dc_pin": 19,
+     "cs_pin": 20,
+     "data_pin": 4,
+     "clk_pin": 15,
+     "transmission_modes": 25
+    },
+    "power_defaults": {
+     "battery_sense_pin": 2,
+     "battery_sense_enable_pin": 255,
+     "voltage_scaling_factor": 2300,
+     "charge_state_pin": 23,
+     "charger_flags": 2
+    },
+    "led": [
+     {
+      "instance_number": 0,
+      "led_type": 1,
+      "led_1_r": 14,
+      "led_2_g": 255,
+      "led_3_b": 255,
+      "led_4": 255,
+      "led_flags": 0
+     }
+    ]
+   },
+   "packets": [
+    {
+     "id": 1,
+     "body_hex": "04000100ff0000000000000000000000000000000000"
+    },
+    {
+     "id": 2,
+     "body_hex": "08000001000000000000000000000000000000000000"
+    },
+    {
+     "id": 33,
+     "body_hex": "00010effffff00000000000000000000000000000000"
+    }
+   ],
+   "displays_3x": [
+    "ep73-spectra-800x480"
+   ],
+   "largest_config": {
+    "display": "ep73-spectra-800x480",
+    "bytes": 2723,
+    "with_options": 3081
+   }
+  },
+  {
+   "id": "paperlesspaper-openpaper-l",
+   "index": 43,
+   "name": "paperlesspaper OpenPaper L (WIP, untested)",
+   "target": "esp32",
+   "drive_class": "default",
+   "config_cap": 4096,
+   "connector_pins": [
+    60
+   ],
+   "supports_encryption": true,
+   "defaults": {
+    "display": "ep133a-spectra-1200x1600"
+   },
+   "install": {
+    "type": "esp32",
+    "board": "c6-n4",
+    "firmwareLetter": "O",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
+   },
+   "fields": {
+    "system_config": {
+     "ic_type": 4,
+     "communication_modes": 1,
+     "device_flags": 1,
+     "pwr_pin": 12
+    },
+    "manufacturer_data": {
+     "manufacturer_id": 8,
+     "board_type": 1,
+     "board_revision": 1
+    },
+    "display": {
+     "reset_pin": 1,
+     "busy_pin": 18,
+     "dc_pin": 255,
+     "cs_pin": 20,
+     "data_pin": 4,
+     "clk_pin": 15,
+     "cs_pin_2": 19,
+     "transmission_modes": 25
+    },
+    "power_defaults": {
+     "battery_sense_pin": 2,
+     "battery_sense_enable_pin": 3,
+     "voltage_scaling_factor": 6600,
+     "charge_state_pin": 23,
+     "charger_flags": 2
+    },
+    "led": [
+     {
+      "instance_number": 0,
+      "led_type": 1,
+      "led_1_r": 14,
+      "led_2_g": 255,
+      "led_3_b": 255,
+      "led_4": 255,
+      "led_flags": 0
+     }
+    ]
+   },
+   "packets": [
+    {
+     "id": 1,
+     "body_hex": "040001010c0000000000000000000000000000000000"
+    },
+    {
+     "id": 2,
+     "body_hex": "08000101000000000000000000000000000000000000"
+    },
+    {
+     "id": 33,
+     "body_hex": "00010effffff00000000000000000000000000000000"
+    }
+   ],
+   "displays_3x": [
+    "ep133a-spectra-1200x1600",
+    "ep709-spectra-1200x1600"
+   ],
+   "largest_config": {
+    "display": "ep133a-spectra-1200x1600",
+    "bytes": 793,
+    "with_options": 1151
+   }
   }
  ],
  "displays": [
@@ -10751,5 +10919,5 @@
    "body_hex": "01080700409c0800ffff00040000000000000000ffff0000000000000000"
   }
  ],
- "combinations": 1010
+ "combinations": 1013
 }
