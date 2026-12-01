@@ -4969,7 +4969,7 @@
      "pwr_pin": 255
     },
     "manufacturer_data": {
-     "manufacturer_id": 0,
+     "manufacturer_id": 8,
      "board_type": 0,
      "board_revision": 1
     },
@@ -5008,7 +5008,7 @@
     },
     {
      "id": 2,
-     "body_hex": "00000001000000000000000000000000000000000000"
+     "body_hex": "08000001000000000000000000000000000000000000"
     },
     {
      "id": 33,
@@ -5052,8 +5052,8 @@
      "pwr_pin": 12
     },
     "manufacturer_data": {
-     "manufacturer_id": 0,
-     "board_type": 0,
+     "manufacturer_id": 8,
+     "board_type": 1,
      "board_revision": 1
     },
     "display": {
@@ -5092,7 +5092,7 @@
     },
     {
      "id": 2,
-     "body_hex": "00000001000000000000000000000000000000000000"
+     "body_hex": "08000101000000000000000000000000000000000000"
     },
     {
      "id": 33,
