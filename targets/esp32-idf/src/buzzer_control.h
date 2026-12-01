@@ -94,8 +94,7 @@ enum BuzzerNote : uint8_t {
 };
 
 void initPassiveBuzzers(void);
-/* Takes the reply context explicitly and reports its verdict -- the shape every handler moves to
- * (plans/PLAN_HANDLER_REWRITE_2026-08-15.md). A NACK for a malformed request is still OD_CMD_NACK
+/* Takes the reply context explicitly and reports its verdict. A NACK for a malformed request is still OD_CMD_NACK
  * rather than a failure: the client is talking correctly and got a real answer, which is why
  * section 5 counts it as activity. */
 od_cmd_result_t handleBuzzerActivate(const od_cmd_ctx_t *ctx, uint8_t* data, uint16_t len);

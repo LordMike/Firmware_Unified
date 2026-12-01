@@ -332,8 +332,7 @@ add_test(NAME config_store_cap COMMAND od_config_store_cap_test)
 # i2c_contract: shared/hal/od_hal_i2c.h as an EXECUTABLE contract. The assertions are about
 # framing and bus selection -- where STOPs fall, and which pins an operation reaches -- because
 # those are what an engine gets wrong while still returning plausible bytes. Bound here to a
-# reference engine; the per-target adapters bind to the same body as their cutovers land
-# (PLAN_SENSOR_SEAM_2026-08-23.md staging steps 4, 5 and 9).
+# reference engine; the per-target adapters bind to the same body.
 add_executable(od_i2c_contract_ref_test
     i2c_contract_ref_test.c
     od_log_test_stub.c
@@ -343,8 +342,7 @@ target_include_directories(od_i2c_contract_ref_test PRIVATE ${CMAKE_CURRENT_LIST
 target_link_libraries(od_i2c_contract_ref_test od_shared)
 add_test(NAME i2c_contract_ref COMMAND od_i2c_contract_ref_test)
 
-# silabs_i2c_trace: the BG22 TNB132M transport at the EDGES. Mandatory per
-# PLAN_SENSOR_SEAM_2026-08-23.md staging step 9b, and NOT covered by the existing BG22 NFC tests,
+# silabs_i2c_trace: the BG22 TNB132M transport at the EDGES. NOT covered by the BG22 NFC tests,
 # which fake od_nfc_app_read/write -- above the transport -- and so say nothing about START
 # placement, ACK sampling or the NACK on a final read byte. Binds the production hal/od_hal_i2c.c
 # to fake GPIO and delay. It must never assert stuck-bus behaviour: that engine reads SDA only.

@@ -38,7 +38,7 @@ void od_gpio_park(uint8_t cfg);
  *
  * Modelled on ESP32's od_hal_gpio surface so a shared consumer sees one shape. This target had
  * NO GPIO interrupts at all before; the driver for adding them is the button work
- * (plans/PLAN_NORDIC_BUTTONS_2026-08-22.md B1/B2/B5 -- the ISR records the transition, per-button
+ * (the ISR records the transition, per-button
  * state, and debounce moves into the ISR), which is why the `_arg` variant exists: four buttons
  * sharing one handler need their own index, and the alternative is four near-identical ISRs.
  *
