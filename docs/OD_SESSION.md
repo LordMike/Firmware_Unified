@@ -141,8 +141,7 @@ baseline, and all 3 Nordic boards. A skip is counted, reprinted, and exits 2.
 **`od_session_test` alone: 11,831 checks; the whole host suite, 24 binaries, 38,062.** Its
 credibility rests on mutation testing rather than on passing —
 ~40 deliberate defects were injected and the suite's ability to catch each was measured. Six
-survivors were found and closed; the surviving-mutation list is in
-`OD_SESSION_LANDED_REVIEW_2026-08-15.md`. C11 added ten more, all caught: restoring the slot
+survivors were found and closed. C11 added ten more, all caught: restoring the slot
 latch, making the ESP RNG always report OK, deleting the seal activity stamp, routing an opcode to
 its neighbour's hook, turning a Nordic PIPE NACK path into an OK, making DEFERRED consume RX, and —
 after the C11 review — dropping the abort from a substituted START ack, dropping it from a

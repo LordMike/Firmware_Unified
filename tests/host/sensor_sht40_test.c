@@ -1,6 +1,6 @@
 /* The shared SHT40 driver, over the fake I2C wire.
  *
- * What it pins, per PLAN_SENSOR_SEAM_2026-08-23.md § 4: reset and fallback addresses, the
+ * What it pins: reset and fallback addresses, the
  * write / delay / read ORDERING (two transactions with a STOP between, not a repeated START),
  * both CRC-8 words independently, the conversion and clamps, the poll TTL, the failure output,
  * and the two-pass retry the Nordic port had dropped.

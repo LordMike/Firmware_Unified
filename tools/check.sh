@@ -878,7 +878,7 @@ check "config storage: one CRC-32" config_store_single_crc32
 
 # PERMANENT. ONE I2C ENGINE PER TARGET, and the statement is only true because BG22's NFC
 # transport is inside it: excluding that would have made the rule read as full coverage while a
-# fourth bit-banger sat in opendisplay_ble.c (PLAN_SENSOR_SEAM_2026-08-23.md T6).
+# fourth bit-banger sat in opendisplay_ble.c.
 #
 # The sanctioned implementations are one per silicon vendor. Anything else in targets/ that
 # clocks bits or drives the IDF master directly is a second engine.

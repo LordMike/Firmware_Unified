@@ -21,8 +21,7 @@
  * but the layout INSIDE those bytes is defined only by a comment in the donor firmware, which
  * py-opendisplay, the JavaScript decoder and the iOS app each implement independently. There is
  * no version field, so a packing change breaks every deployed host silently. See
- * plans/PLAN_SENSOR_SEAM_2026-08-23.md 8.1, and tests/host/touch_gt911_test.c, whose expected
- * bytes were written from that comment before this file existed.
+ * tests/host/touch_gt911_test.c, whose expected bytes were written from that comment.
  */
 
 #ifndef OD_TOUCH_GT911_H
