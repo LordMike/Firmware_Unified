@@ -279,7 +279,7 @@ bool od_setup_content_build(enum od_setup_screen kind, bool full, uint32_t code,
     memset(out, 0, sizeof *out);
     out->big = OD_SETUP_NO_BIG;
     if (kind != OD_SETUP_SCREEN_SETUP && kind != OD_SETUP_SCREEN_CODE &&
-        kind != OD_SETUP_SCREEN_RESET) {
+        kind != OD_SETUP_SCREEN_RESET && kind != OD_SETUP_SCREEN_LOW_BATTERY) {
         return false;
     }
     hex6(device_id24 & 0xFFFFFFu, id);
@@ -311,6 +311,24 @@ bool od_setup_content_build(enum od_setup_screen kind, bool full, uint32_t code,
             out->line[n++] = "CODE";
             out->big = n;
             out->line[n++] = out->code_line;
+            out->line[n++] = out->id_line;
+        }
+        out->n = n;
+        return true;
+    }
+
+    if (kind == OD_SETUP_SCREEN_LOW_BATTERY) {
+        /* No QR: there is nothing for the user to open. */
+        if (full) {
+            out->line[n++] = "OpenDisplay";
+            out->big = n;
+            out->line[n++] = "LOW BATTERY";
+            out->line[n++] = out->id_line;
+            out->line[n++] = code != 0u ? "Replace the battery." : "Charge the battery.";
+            out->line[n++] = "Updates resume after that.";
+        } else {
+            out->big = n;
+            out->line[n++] = "LOW BATT";
             out->line[n++] = out->id_line;
         }
         out->n = n;
