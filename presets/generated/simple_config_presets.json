@@ -5108,6 +5108,134 @@
     "bytes": 793,
     "with_options": 1151
    }
+  },
+  {
+   "id": "heltec-wireless-paper",
+   "index": 44,
+   "name": "Heltec Wireless Paper (WIP, untested; V1.0 panel only)",
+   "target": "esp32",
+   "drive_class": "default",
+   "config_cap": 4096,
+   "connector_pins": [
+    24
+   ],
+   "supports_encryption": true,
+   "defaults": {
+    "display": "ep213-122x250"
+   },
+   "install": {
+    "type": "esp32",
+    "board": "s3-n8",
+    "firmwareLetter": "O",
+    "githubRepo": "https://github.com/OpenDisplay/Firmware_Unified"
+   },
+   "fields": {
+    "system_config": {
+     "ic_type": 2,
+     "communication_modes": 1,
+     "device_flags": 65,
+     "pwr_pin": 45
+    },
+    "manufacturer_data": {
+     "manufacturer_id": 0,
+     "board_type": 0,
+     "board_revision": 1
+    },
+    "display": {
+     "reset_pin": 6,
+     "busy_pin": 7,
+     "dc_pin": 5,
+     "cs_pin": 4,
+     "data_pin": 2,
+     "clk_pin": 3,
+     "transmission_modes": 25
+    },
+    "power_defaults": {
+     "battery_sense_pin": 20,
+     "battery_sense_enable_pin": 19,
+     "battery_sense_flags": 1,
+     "voltage_scaling_factor": 2000
+    },
+    "led": [
+     {
+      "instance_number": 0,
+      "led_type": 1,
+      "led_1_r": 18,
+      "led_2_g": 255,
+      "led_3_b": 255,
+      "led_4": 255,
+      "led_flags": 0
+     }
+    ],
+    "binary_inputs": [
+     {
+      "instance_number": 0,
+      "input_type": 1,
+      "display_as": 1,
+      "input_pin_1": 0,
+      "input_pin_2": 255,
+      "input_pin_3": 255,
+      "input_pin_4": 255,
+      "input_pin_5": 255,
+      "input_pin_6": 255,
+      "input_pin_7": 255,
+      "input_pin_8": 255,
+      "pins_used": 1,
+      "invert": 1,
+      "pullups": 1,
+      "pulldowns": 0,
+      "button_data_byte_index": 0
+     }
+    ]
+   },
+   "packets": [
+    {
+     "id": 1,
+     "body_hex": "020001412d0000000000000000000000000000000000"
+    },
+    {
+     "id": 2,
+     "body_hex": "00000001000000000000000000000000000000000000"
+    },
+    {
+     "id": 33,
+     "body_hex": "000112ffffff00000000000000000000000000000000"
+    },
+    {
+     "id": 37,
+     "body_hex": "00010100ffffffffffffff01010100000000000000000000000000000000"
+    }
+   ],
+   "displays_3x": [
+    "ep154-152x152",
+    "ep154-200x200",
+    "ep154yr-200x200",
+    "ep213-122x250",
+    "ep213r-122x250",
+    "ep215yr-160x296",
+    "ep266yr-184x360",
+    "ep29-128x296",
+    "ep293-128x296",
+    "ep29r-128x296",
+    "ep29yr-168x384",
+    "ep35yr-184x384",
+    "ep37yr-240x416",
+    "ep397-800x480",
+    "ep397yr-800x480",
+    "ep42-400x300",
+    "ep426-800x480",
+    "ep42r-400x300",
+    "ep42yr-400x300",
+    "ep579yr-792x272",
+    "ep583-648x480",
+    "ep75-800x480",
+    "ep75-bwry-800x480"
+   ],
+   "largest_config": {
+    "display": "ep29yr-168x384",
+    "bytes": 2844,
+    "with_options": 3202
+   }
   }
  ],
  "displays": [
@@ -10919,5 +11047,5 @@
    "body_hex": "01080700409c0800ffff00040000000000000000ffff0000000000000000"
   }
  ],
- "combinations": 1013
+ "combinations": 1047
 }
