@@ -151,7 +151,7 @@ removes or changes the meaning of a field bumps `schema_version`.
 {
   "schema": "opendisplay.drive_presets",
   "schema_version": 1,
-  "schema_minor": 6,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed; 6: native modes (0xAE tails carry AREA/FAST, rect_align)
+  "schema_minor": 7,                  // 1: target classes; 2: one step cap, no BG22 length cap; 3: native_controllers; 4: glass reports; 5: gray modes, removed; 6: native modes (0xAE tails carry AREA/FAST, rect_align); 7: experimental refresh modes merged
   "sources": {
     "bb_epaper": "4edfa7f",            // 2.x revision the derived entries (derived_2x.json) came from
     "panel_ids": {"Firmware": "…", "opendisplay.org_2": "…", "Firmware_Silabs": "…"},
@@ -217,6 +217,12 @@ removes or changes the meaning of a field bumps `schema_version`.
                     "status": "equivalent", "modes": [], "packets": [], "fits_config": true, "…": "…"},
         "bg22":    {"limits": {"seq_max": 512, "max_steps": 128, "window": true}, "…": "…"}
       },
+      // minor 7, in targets.<class> of an entry with a refresh_modes.json set:
+      //   "experimental": {"source": "panels/generated/refresh_modes.json", "set": "ep29yr_bwry",
+      //     "merged": true, "why": "…" (when not merged), "modes": ["partial_bw"],
+      //     "left_out": {"full_quick": "…"}, "base_framed_sha256": "…", "base_drive_bytes": 1543}
+      //   merged modes add experimental, experimental_note, temp_window_c, temp_policy,
+      //   budget_cost, hold_mask, held_k_code; a report entry may carry "on_stock_bytes": true
       "alternatives": [                 // not emitted since minor 2 (readers treat absent as [])
         {"variant": "single_init", "target_class": "bg22", "status": "alternative",
          "verified": "untested", "equivalent": false, "modes": [], "packets": [], "…": "…"}
@@ -301,6 +307,16 @@ whether an alternative exists), per-entry `targets`, `fits_target`, `alternative
 `seq_bytes` / `steps` / `window` / `fits`, the difference id `D8`, and the blocker ids
 `MAX_STEPS` / `REPLAY_REFUSED`. `caps.seq_max` / `caps.max_steps` now give the `default` class
 (512 / 96). Nothing was removed or renamed.
+
+### Changes in minor 7
+
+The experimental refresh modes of `refresh_modes.json` are merged into their stock entries, per
+class where they fit and replay (`docs/REFRESH_MODES.md` § "Published in drive_presets.json"):
+those classes' packets, `framed_hex`, `drive_bytes` and `modes` change, mode indices can have
+gaps (`mode_count` = highest index + 1), and a merged 0xB1 carries the set's `lut_family` and
+`busy_timeout_s`. `target_classes.<class>.inflate` says whether a class inflates deflated
+sequences and slots. Every `targets.<class>` with a set gains `experimental`. A glass report on
+the stock bytes still applies to the stock modes (`on_stock_bytes`).
 
 ### Changes in minor 4
 

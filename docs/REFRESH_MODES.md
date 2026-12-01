@@ -1,19 +1,25 @@
 # Refresh modes: provisional wire layouts and device rules
 
 The lab handover's refresh modes (`HANDOVER_refresh_modes.md`, proposal
-`presets_home_proposal.md` § 5.3 F1/F2/F5/F7) need four additive format changes. **None is in
-`opendisplay_structs.h` / `opendisplay_protocol.h` yet.** They match the py-opendisplay presets
-test branch (`local/presets-test`, REPORT.md § "Provisional byte layouts") and are listed here
-so they can be moved into `../opendisplay-protocol` once Jonas accepts them. Firmware that
-predates them degrades safely: an unknown tail is ignored, a compressed or high-id slot reads as
-absent, and the new START flag is refused.
+`presets_home_proposal.md` § 5.3 F1/F2/F5/F7) need four additive format changes. Two are in the
+synced headers: the deflated 0xAF slot and 0xAE sequence (structs 2.8, `OD_LUT_SLOT_COMPRESSED`,
+`OD_MODE_SEQ_COMPRESSED`) and CMD_DRIVE_WRITE_START `INLINE_LUT` (protocol.h). **The 0xAE mode
+tail and the 0xB1 panel tail are not in `opendisplay_structs.h` yet**; they match the
+py-opendisplay presets test branch (`local/presets-test`, REPORT.md § "Provisional byte
+layouts") and are listed here until they move into `../opendisplay-protocol`. Within the mode
+tail, `held_k_code` (byte 5) is provisional on top of that: one panel uses it and its meaning may
+still change. Firmware that predates them degrades safely: an unknown tail is ignored, a
+compressed or high-id slot reads as absent, and the new START flag is refused.
 
 ## Layouts
 
 All little-endian.
 
 **0xAE mode tail** (after `seq`), v1 = 4 bytes, host information only (the device ignores it):
-`[ext_version=1][mode_flags: bit0 EXPERIMENTAL][budget_cost][scrub_before: mode_index | 0xFF]`.
+`[ext_version=1][mode_flags: bit0 EXPERIMENTAL][budget_cost][scrub_before: mode_index | 0xFF]`,
+optionally followed by `[hold_mask]` (bit n = frame code n leaves the pixel as it is; the host
+sends the lowest one for unchanged pixels) and then `[held_k_code]` (provisional: the code to
+send for an unchanged pixel that was black, see decision 4).
 
 **0xB1 panel tail** (after `sleep_seq`), v1 = 9 bytes:
 
@@ -119,7 +125,30 @@ device's window is the safety net when the host's reading is stale.
 ## Drive data
 
 `panels/tools/gen_refresh_modes.py` writes `panels/generated/refresh_modes.json` and
-`tests/host/refresh_modes.inc` (`--check` gates both). Every register stream is the one the lab
-drove on glass, with the rails, VCOM and PLL each table was gated with; the generator names the
-source of each. `tests/host/refresh_modes_test.c` runs every mode through the executor, with and
-without the LUT cache.
+`tests/host/refresh_modes.inc`; `panels/tools/gen_all.py` runs it on the stock entries it builds
+and both are gated by `gen_all.py --check` (`gen_refresh_modes.py --check` is the same check).
+Every register stream is the one the lab drove on glass, with the rails, VCOM and PLL each table
+was gated with; the generator names the source of each. `tests/host/refresh_modes_test.c` runs
+every mode through the executor, with and without the LUT cache.
+
+### Published in `drive_presets.json`
+
+Each set is merged into its stock entry, per target class, so a host offers the modes with
+their EXPERIMENTAL tail flag, their SUBSTITUTE window and their 0xB0 palettes; mode 0 stays the
+stock full. The stock modes keep their bytes: only experimental sequences are deflated, so
+firmware without inflate (before 3.3.0) still runs every stock mode. A class keeps the stock data, and its view's `experimental` record says why, when
+the class was not built from the same stock packets, cannot inflate a deflated set (BG22: the
+7.3in), the set would pass the class's config cap, or the replay (`od_epd_replay`, inflating
+like a target with a LUT cache) refuses a mode or the sleep. Modes left out keep their index, so
+`mode_count` is one past the highest index and the list can have gaps:
+
+- `adaptive` (7.3in): its table is built by the host for every update (`INLINE_LUT`), which no
+  host sends yet;
+- `test_cool`, `test_warm` (7.3in): upload-path acceptance tests that draw like stock;
+- `full_quick` (2.9in, BG22 only): with it, the M3 Pro Silabs board and the 2.9in come to 8 B
+  over the BG22 cap.
+
+The EE02 7.09in set is not merged: it shares key 0x0042 with the 13.3in and uses the lab mode
+order, so it needs its own panel id first. Glass reports taken on the stock bytes still apply to
+the stock modes of a merged entry (`on_stock_bytes`); the experimental modes are `untested`
+until a report names them.

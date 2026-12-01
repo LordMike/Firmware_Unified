@@ -44,9 +44,11 @@ CAPS = {"bg22": 3120, "esp32": 4096, "nordic": 4096}
 # (the same on every target), "window" says whether WINDOW/FILL are compiled in (BG22 builds
 # without them, shared/profiles.cmake) and "config" is the config-size cap.
 CLASSES = {
+    # inflate: the class inflates deflated 0xAE sequences and 0xAF slots (a LUT cache; BG22 has none).
     "default": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 4096,
-                "targets": ["esp32", "nordic"]},
-    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 3120, "targets": ["bg22"]},
+                "inflate": True, "targets": ["esp32", "nordic"]},
+    "bg22": {"seq_max": 512, "max_steps": MAX_STEPS, "window": True, "config": 3120,
+             "inflate": False, "targets": ["bg22"]},
 }
 TYPICAL_BASE = 3 + 2 + 24 + 24 + 32 + 48 + 24 + 32 + 32 + 66 + 130
 
@@ -307,7 +309,8 @@ def build_replay(cls: str = "default") -> Path:
     out = BUILD / f"od_epd_replay-{cls}"
     BUILD.mkdir(parents=True, exist_ok=True)
     c = CLASSES[cls]
-    defs = [] if c["window"] else ["-DOD_EPD_WITH_WINDOW=0"]
+    defs = ([] if c["window"] else ["-DOD_EPD_WITH_WINDOW=0"]) + \
+        ([] if c.get("inflate", True) else ["-DOD_REPLAY_INFLATE=0"])
     subprocess.run([_cc("c"), "-std=c11", "-Wall", "-Wextra", "-Werror", *defs,
                     f"-I{REPO / 'shared' / 'core'}", f"-I{REPO / 'shared' / 'protocol'}",
                     str(HARNESS / "od_epd_replay.c"), str(REPO / "shared" / "core" / "od_epd.c"),

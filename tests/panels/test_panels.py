@@ -13,9 +13,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import hashlib
 import struct
 import sys
 import unittest
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -26,6 +28,13 @@ import gen_all as G  # noqa: E402
 PRESETS = json.loads((P.GENERATED / "drive_presets.json").read_text())
 IDS = json.loads((P.PANELS / "panel_ids.json").read_text())["ids"]
 WEB = json.loads((REPO / "tests" / "panels" / "fixtures" / "website_glass_packets.json").read_text())["panels"]
+REFRESH = json.loads((P.GENERATED / "refresh_modes.json").read_text())["panels"]
+
+
+def merged(v: dict) -> dict | None:
+    """The view's experimental-mode merge record when gen_refresh_modes.py's set was merged in."""
+    x = v.get("experimental") or {}
+    return x if x.get("merged") else None
 GLASS = {"0x001C", "0x001E", "0x003A", "0x0040", "0x0036", "0x0038", "0x004E"}
 # the glass entries that carry the 16-colour LUT modes (wave_colour / wave_edit)
 GLASS16 = GLASS - {"0x004E"}
@@ -178,6 +187,9 @@ class Layout(unittest.TestCase):
                 if v["packets"]:
                     with self.subTest(key=key, cls=cls, variant=v.get("variant")):
                         self.check_view(v, CLASSES[cls])
+                        if merged(v):
+                            # an experimental set never reaches a class that cannot inflate it
+                            self.assertTrue(CLASSES[cls]["inflate"] or not G.compressed_packets(packets(v)))
 
     def check_view(self, e: dict, caps: dict):
         if True:
@@ -190,31 +202,42 @@ class Layout(unittest.TestCase):
                 self.assertEqual(ids[0], P.PKT_PANEL)
                 self.assertEqual(ids, sorted(ids, key=[P.PKT_PANEL, P.PKT_MODE, P.PKT_LUT, P.PKT_CAL].index))
                 modes = [b for _, i, b in pk if i == P.PKT_MODE]
-                luts = {b[1]: b for _, i, b in pk if i == P.PKT_LUT}
+                # slot id -> table as the device holds it (a deflated slot, bit 7, inflated)
+                luts = {b[1] & 0x0F: zlib.decompress(b[4:], -15) if b[1] & 0x80 else b[4:]
+                        for _, i, b in pk if i == P.PKT_LUT}
                 pan = next(b for _, i, b in pk if i == P.PKT_PANEL)
+                mx = merged(e)
                 # 0xB1
                 self.assertIn(len(pan) - 13 - pan[12], (0, 9))      # optional 0xB1 tail v1
                 if len(pan) > 13 + pan[12]:
                     tail = pan[13 + pan[12]:]
-                    self.assertEqual((tail[0], tail[7], tail[8]), (1, 0, 0))   # no lut_family, ms timeout
-                    self.assertEqual([m[37 + struct.unpack_from("<H", m, 35)[0] + 2:][:1] for m in modes
-                                      if m[2:14].rstrip(b"\0") == b"partial"], [b"\x01"])
+                    if mx:   # the set's lut_family and busy timeout in seconds
+                        rp = REFRESH[mx["set"]]
+                        self.assertEqual((tail[0], tail[7], tail[8]), (1, rp["lut_family"], rp["busy_timeout_s"]))
+                    else:   # a derived BW entry's budget tail: no lut_family, ms timeout, partial costs 1
+                        self.assertEqual((tail[0], tail[7], tail[8]), (1, 0, 0))
+                        self.assertEqual([P.mode_seq(m)[1][2:3] for m in modes
+                                          if m[2:14].rstrip(b"\0") == b"partial"], [b"\x01"])
                 self.assertLessEqual(pan[12], P.SLEEP_MAX)
-                self.assertEqual(pan[11], len(modes))
+                idx = [m[1] for m in modes]
+                self.assertEqual(idx, sorted(set(idx)))
+                self.assertEqual(pan[11], idx[-1] + 1)
+                if not mx:   # gaps only where a set's mode was left out
+                    self.assertEqual(idx, list(range(len(modes))))
                 self.assertTrue(pan[2] in (0, 1))
                 self.assertGreater(struct.unpack_from("<H", pan, 3)[0], 0)
                 self.assertTrue(all(c < 4 for c in pan[7:11]))
                 if pan[12]:
                     self.assertLessEqual(P.count_steps(P.walk_seq(pan[13:])), P.MAX_STEPS)
                 # 0xAE
-                for idx, m in enumerate(modes):
-                    self.assertEqual(m[1], idx)
-                    seq_len = struct.unpack_from("<H", m, 35)[0]
-                    self.assertIn(len(m) - 37 - seq_len, (0, 4))  # optional 0xAE tail v1
-                    self.assertLessEqual(seq_len, caps["seq_max"])
+                for m in modes:
+                    seq, mtail = P.mode_seq(m)
+                    # optional 0xAE tail v1: 4 B, + hold_mask, + held_k_code
+                    self.assertIn(len(mtail), (0, 4, 5, 6) if mx else (0, 4))
+                    self.assertLessEqual(len(seq), caps["seq_max"])
                     self.assertTrue(1 <= m[15] <= 8)
                     self.assertIn(0, m[2:14])                     # NUL-terminated name
-                    steps = P.walk_seq(m[37:37 + seq_len])
+                    steps = P.walk_seq(seq)
                     self.assertLessEqual(P.count_steps(steps), caps["max_steps"])
                     if not caps["window"]:
                         self.assertFalse(any(s[0] in ("window", "fill") for s in steps))
@@ -229,11 +252,14 @@ class Layout(unittest.TestCase):
                             self.assertIn(s, luts)
                     for s in steps:
                         if s[0] == "lutslice":
-                            slot = luts[m[19]]
-                            self.assertLessEqual(s[1] + s[2], len(slot) - 4)
+                            self.assertLessEqual(s[1] + s[2], len(luts[m[19]]))
                 # 0xAF
-                for s, b in luts.items():
-                    self.assertLess(s, P.MAX_LUT_SLOTS)
+                for _, i, b in pk:
+                    if i != P.PKT_LUT:
+                        continue
+                    self.assertLess(b[1] & 0x0F, P.MAX_LUT_SLOTS)
+                    # a deflated slot inflates into a LUT cache entry (OD_LUT_MAX_BYTES, od_epd_lut.h)
+                    self.assertTrue(7 <= len(luts[b[1] & 0x0F]) <= (1024 if b[1] & 0x80 else P.LUT_MAX))
                     self.assertTrue(4 + 7 <= len(b) <= 4 + P.LUT_MAX)
                     self.assertEqual(struct.unpack_from("<H", b, 2)[0], P.crc16_ccitt(b[4:]))
                 # 0xB0: head + 8-byte entries
@@ -453,9 +479,18 @@ class SplitFrame(unittest.TestCase):
 class Glass(unittest.TestCase):
     def test_byte_identical_with_website(self):
         ents = yaml_entries()
+        waves = {w: (P.PANELS / "waves" / f"{w}.bin").read_bytes() for w in ("wave_colour", "wave_edit")}
+        pal = json.loads((P.PANELS / "palettes" / "palette16_photo_ODBEEBA6.json").read_text())
         for key in GLASS:
             with self.subTest(key=key):
-                mine = [{"pid": str(p["id"]), "raw": p["body_hex"]} for p in PRESETS["panels"][key]["packets"]]
+                e = PRESETS["panels"][key]
+                mx = merged(e["targets"]["default"])
+                if mx:   # the stock bytes the set was built on are the website's
+                    yp = P.yaml_panel_packets(ents[key], waves, pal)
+                    self.assertEqual(hashlib.sha256(G.frame_all(yp)).hexdigest(), mx["base_framed_sha256"])
+                    mine = [{"pid": str(pid), "raw": b.hex()} for _, pid, b in yp]
+                else:
+                    mine = [{"pid": str(p["id"]), "raw": p["body_hex"]} for p in e["packets"]]
                 self.assertEqual(mine, website_packets(key, ents[key]))
 
     def test_yaml_encoder_reproduces_website(self):
@@ -479,15 +514,19 @@ class Glass(unittest.TestCase):
             with self.subTest(key=key):
                 e = PRESETS["panels"][key]
                 flagged = {m["name"] for m in e["modes"] if m.get("experimental")}
-                self.assertEqual(flagged, {"colour16"})
+                mx = merged(e["targets"]["default"])
+                extra = set(mx["modes"]) if mx else set()
+                self.assertEqual(flagged, {"colour16"} | extra)
                 for p in e["packets"]:
                     if p["id"] != 174:
                         continue
                     raw = bytes.fromhex(p["body_hex"])
-                    seq_end = 37 + int.from_bytes(raw[35:37], "little")
-                    tail = raw[seq_end:]
+                    tail = P.mode_seq(raw)[1]
                     name = raw[2:14].rstrip(b"\0").decode()
-                    self.assertEqual(tail, bytes([1, 1, 1, 0xFF]) if name == "colour16" else b"", (key, name))
+                    if name in extra:   # tail v1, EXPERIMENTAL set
+                        self.assertEqual(tail[:2], bytes([1, 1]), (key, name))
+                    else:
+                        self.assertEqual(tail, bytes([1, 1, 1, 0xFF]) if name == "colour16" else b"", (key, name))
 
     def test_waves_match_website(self):
         for key in GLASS16:
@@ -698,7 +737,6 @@ class GlassReports(unittest.TestCase):
         self.assertEqual([m["verified"] for m in v["default"]["modes"]], ["glass", "glass"])
 
     def test_committed_reports_are_applied(self):
-        import hashlib
         for key, e in PRESETS["panels"].items():
             for cls, v in (e.get("targets") or {}).items():
                 with self.subTest(key=key, cls=cls):
@@ -707,8 +745,13 @@ class GlassReports(unittest.TestCase):
                         self.assertIn(m["verified"], VERIFIED)
                     sha = hashlib.sha256(bytes.fromhex(v["framed_hex"])).hexdigest()
                     names = {m["name"] for m in v["modes"]}
+                    stock = {m["name"] for m in v["modes"] if not m.get("experimental_note")}
                     for r in v["glass_reports"]:
-                        self.assertEqual(r["framed_sha256"], sha)
+                        if r.get("on_stock_bytes"):   # taken before the set was merged: stock modes only
+                            self.assertEqual(r["framed_sha256"], merged(v)["base_framed_sha256"])
+                            self.assertTrue(set(r["modes"]) <= stock)
+                        else:
+                            self.assertEqual(r["framed_sha256"], sha)
                         self.assertTrue(set(r["modes"]) <= names)
         for r in G.load_glass_reports():
             with self.subTest(report=r["panel"]):
@@ -716,7 +759,10 @@ class GlassReports(unittest.TestCase):
                 sha = hashlib.sha256(bytes.fromhex(v["framed_hex"])).hexdigest()
                 applied = any(x["framed_sha256"] == r["framed_sha256"] and x["date"] == r["date"]
                               and x["board"] == r["board"] for x in v["glass_reports"])
-                self.assertEqual(applied, sha == r["framed_sha256"])
+                mx = merged(v)
+                stock = {m["name"] for m in v["modes"] if not m.get("experimental_note")}
+                self.assertEqual(applied, sha == r["framed_sha256"] or bool(
+                    mx and mx["base_framed_sha256"] == r["framed_sha256"] and set(r["modes"]) <= stock))
 
 
 class Stale(unittest.TestCase):

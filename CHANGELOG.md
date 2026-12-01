@@ -8,6 +8,15 @@ required for now: a version without one is released with notes that say so.
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental refresh modes in the published drive presets** (`drive_presets.json` schema
+  minor 7). The BWRY panels gain `partial_bw` (1.54, 2.13, 2.66, 2.9, 2.9 128x296, 3.5, 3.97, 4.2
+  and 7.5in) and the 2.9in `full_quick`, the 7.3in Spectra 6 gains `full_quick`, `faster_cool`,
+  `faster_warm`, `partialcool` and `colour24` (ESP32 and Nordic), and the 7.5in BW `gray4`.
+  Each is flagged EXPERIMENTAL and runs only inside its 15-30 C window; mode 0 stays the stock
+  full. `docs/REFRESH_MODES.md` § "Published in drive_presets.json" lists what is left out where.
+
 ### Changed
 
 - Protocol headers are byte copies of opendisplay-protocol main again: protocol 2.8, structs
