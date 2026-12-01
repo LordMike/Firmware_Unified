@@ -33,6 +33,7 @@ no build file states them, so treat that pair as the one unverified column.
 | `s3-n8r8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 8 MB | yes | FastEPD |
 | `s3-n32r8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 32 MB | yes | FastEPD |
 | `s3-n4r2` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 2 MB quad | 4 MB | yes | no FastEPD |
+| `s3-n8` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | none | 8 MB | yes | Heltec Wireless Paper class; no FastEPD, **no WiFi/LAN transport** |
 | `s3-n16r8-extuart` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 16 MB | yes | console on CH343P UART (GPIO43/44) |
 | `s3-n16r8-extuart-debug` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 16 MB | **no** | `OD_LOG_LEVEL=OD_LOG_DEBUG`; the hardware-verified board |
 | `s3-n32r8-extuart` | ESP32-S3 | 2 × Xtensa LX7 | 240 MHz | 512 KB | 8 MB OPI | 32 MB | yes | reTerminal Sticky; SPI panel from the config's drive packets, **no FastEPD** |

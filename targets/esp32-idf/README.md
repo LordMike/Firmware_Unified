@@ -383,7 +383,7 @@ targets — see the ESP32 section of ../../docs/MIGRATION.md.
 
 ## Boards
 
-**Thirteen board fragments build** under ESP-IDF. The former `s3-e1004` variant is retired
+**Fourteen board fragments build** under ESP-IDF. The former `s3-e1004` variant is retired
 (2026-08-05); current fragments include the two `s3-n32r8-extuart` release/debug profiles.
 
 | Board | Chip | Flash / PSRAM | FastEPD | Image | Slot free | Notes |
@@ -392,6 +392,7 @@ targets — see the ESP32 section of ../../docs/MIGRATION.md.
 | `s3-n8r8` | ESP32-S3 | 8 MB + 8 MB OPI | yes | 1,260,992 | 62% | |
 | `s3-n32r8` | ESP32-S3 | 32 MB + 8 MB OPI | yes | 1,260,992 | 81% | |
 | `s3-n4r2` | ESP32-S3 | 4 MB + 2 MB quad | no | 1,246,576 | 37% | Waveshare ESP32-S3-Zero class |
+| `s3-n8` | ESP32-S3 | 8 MB, no PSRAM | no | 746,368 | 78% | Heltec Wireless Paper class; no WiFi |
 | `s3-n16r8-extuart` | ESP32-S3 | 16 MB + 8 MB OPI | yes | 1,284,256 | 80% | console on CH343P UART (GPIO43/44) |
 | `s3-n16r8-extuart-debug` | ESP32-S3 | 16 MB + 8 MB OPI | yes | 1,296,224 | 80% | `OD_LOG_LEVEL=DEBUG`; +12 KB. Debug build, not a shipping one |
 | `s3-n32r8-extuart` | ESP32-S3 | 32 MB + 8 MB OPI | **no** | 1,269,248 | 81% | reTerminal Sticky; panel via bb_epaper |
