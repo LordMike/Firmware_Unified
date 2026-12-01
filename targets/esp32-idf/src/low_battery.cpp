@@ -1,0 +1,125 @@
+/* Low-battery mode. See low_battery.h. */
+
+#include "low_battery.h"
+
+#if OD_ESP32_LOW_BATTERY
+
+#include "display_service.h"
+#include "od_batt_low.h"
+#include "od_claim_app.h"
+#include "od_config.h"
+#include "od_hal_sleep.h"
+#include "od_hal_time.h"
+#include "od_log.h"
+#include "od_sensor_bq27220.h"
+#include "opendisplay_structs.h"
+
+#include "esp_attr.h"
+
+extern struct od_config globalConfig;
+void enterDeepSleep(bool force, uint32_t overrideSleepSeconds);
+
+static constexpr uint32_t kLowBatteryWakeS = 1800u;
+static constexpr uint32_t kTickMs = 60000u;
+
+/* RTC memory: kept across a deep-sleep wake, zeroed by every other reset. */
+RTC_DATA_ATTR static struct od_batt_low_state s_state;
+/* Set once the screen is up, or when a brownout says the refresh would not survive. */
+RTC_DATA_ATTR static uint8_t s_screenDone;
+
+static bool s_sleeping;
+
+static bool isPrimary(void)
+{
+    return globalConfig.power_option.capacity_estimator == OD_CAPACITY_EST_LITHIUM_PRIMARY;
+}
+
+static bool sample(void)
+{
+    struct od_batt_low_input in;
+    const float v = readBatteryVoltageNow();
+
+    od_sensor_bq27220_poll(&globalConfig, od_hal_uptime_ms());
+    in.power_mode = globalConfig.power_option.power_mode;
+    in.capacity_estimator = globalConfig.power_option.capacity_estimator;
+    in.voltage_mv = v < 0.0f ? -1 : (int32_t)(v * 1000.0f + 0.5f);
+    in.soc = od_sensor_bq27220_soc();
+    in.charging = od_sensor_bq27220_charging(&globalConfig);
+    return od_batt_low_update(&s_state, &in);
+}
+
+static void sleepLow(bool force)
+{
+    od_log_warn("Battery low: refreshes stopped, sampling again in %u s",
+                (unsigned)kLowBatteryWakeS);
+    s_sleeping = true;
+    enterDeepSleep(force, kLowBatteryWakeS);
+    s_sleeping = false;   // reached only when sleep was refused
+}
+
+void lowBatteryBoot(esp_reset_reason_t reason, bool deepSleepWake)
+{
+    const bool wasLow = s_state.low != 0u;
+    const unsigned n = deepSleepWake ? 1u : OD_BATT_LOW_STRIKES;
+    bool low = false;
+
+    if (globalConfig.power_option.power_mode != OD_POWER_MODE_BATTERY) {
+        return;
+    }
+    if (reason == ESP_RST_BROWNOUT) {
+        s_screenDone = 1u;
+    }
+    for (unsigned i = 0; i < n; i++) {
+        if (i != 0u) {
+            od_hal_delay_ms(50);
+        }
+        low = sample();
+    }
+    if (low) {
+        sleepLow(true);
+        return;
+    }
+    if (reason != ESP_RST_BROWNOUT) {
+        s_screenDone = 0u;
+    }
+    if (wasLow && deepSleepWake) {
+        // A normal boot redraws the boot screen over the LOW_BATTERY one and starts the radio.
+        od_log_info("Battery recovered: restarting");
+        od_log_flush();
+        esp_restart();
+    }
+}
+
+void lowBatteryTick(bool refreshInProgress)
+{
+    static uint32_t last;
+    const uint32_t now = od_hal_uptime_ms();
+
+    if (refreshInProgress || (uint32_t)(now - last) < kTickMs) {
+        return;
+    }
+    last = now;
+    if (globalConfig.power_option.power_mode == OD_POWER_MODE_BATTERY && sample()) {
+        // Not forced: a connected host finishes first, and the next tick tries again.
+        sleepLow(false);
+    }
+}
+
+bool lowBatterySleepPending(void)
+{
+    return s_sleeping;
+}
+
+void lowBatteryDrawBeforeSleep(void)
+{
+    if (!s_sleeping || s_screenDone != 0u) {
+        return;
+    }
+    // Once per episode, drawn or not: a failed draw is not retried on every wake.
+    s_screenDone = 1u;
+    if (!od_claim_app_draw(OD_SETUP_SCREEN_LOW_BATTERY, isPrimary() ? 1u : 0u)) {
+        od_log_warn("Battery low: screen not drawn");
+    }
+}
+
+#endif /* OD_ESP32_LOW_BATTERY */
