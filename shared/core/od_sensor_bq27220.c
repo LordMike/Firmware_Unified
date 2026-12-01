@@ -85,6 +85,21 @@ static bool bq27220_level_is_charging(const struct od_config *cfg, bool level_hi
     return charger_flag_set(cfg, OD_CHARGER_FLAG_STATE_ACTIVE_LOW) ? !level_high : level_high;
 }
 
+uint8_t od_sensor_bq27220_soc(void)
+{
+    return (s_gauge_ok && s_soc <= 100u) ? s_soc : 0xFFu;
+}
+
+int8_t od_sensor_bq27220_charging(const struct od_config *cfg)
+{
+    bool level_high = false;
+
+    if (!od_sensor_app_bq_state_level(&level_high)) {
+        return -1;
+    }
+    return bq27220_level_is_charging(cfg, level_high) ? 1 : 0;
+}
+
 void od_sensor_bq27220_init(const struct od_config *cfg)
 {
     const struct SensorData *s = bq27220_config(cfg);

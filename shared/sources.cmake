@@ -243,6 +243,12 @@ set(OD_SHARED_SOURCES_APP_SENSOR
     "${CMAKE_CURRENT_LIST_DIR}/core/od_sensor_bq27220.c"
 )
 
+# APP_BATT is the low-battery decision: pure logic, no HAL. Its own tier so that only a target
+# that acts on a low battery links it.
+set(OD_SHARED_SOURCES_APP_BATT
+    "${CMAKE_CURRENT_LIST_DIR}/core/od_batt_low.c"
+)
+
 # APP_TOUCH is the shared GT911 driver. Named for a seam, like APP_SENSOR: od_touch_app.h carries
 # GPIO and the reset delays, because there is no shared GPIO HAL and inventing one to serve a
 # single driver would be a larger change than the promotion. A consumer must also provide
@@ -357,6 +363,7 @@ set(OD_SHARED_SOURCES
     ${OD_SHARED_SOURCES_APP_LED}
     ${OD_SHARED_SOURCES_APP_BUZZER}
     ${OD_SHARED_SOURCES_APP_SENSOR}
+    ${OD_SHARED_SOURCES_APP_BATT}
     ${OD_SHARED_SOURCES_APP_TOUCH}
     ${OD_SHARED_SOURCES_HAL_LOG}
     ${OD_SHARED_SOURCES_HAL_WDT}

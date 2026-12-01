@@ -361,6 +361,34 @@ static void test_more_edges(void)
     CHECK(od_sensor_bq27220_voltage_volts() > 4.0f);   /* T4: a reload is not a state reset */
 }
 
+static void test_getters(void)
+{
+    CASE("soc() is the cached percentage, 0xFF without a good read");
+    setup(4u);
+    script(3700u, 42u);
+    od_sensor_bq27220_poll(&g_cfg, g_now_ms);
+    CHECK(od_sensor_bq27220_soc() == 42u);
+    setup(4u);
+    i2c_wire_reset();                  /* nothing on the bus */
+    od_sensor_bq27220_poll(&g_cfg, g_now_ms);
+    CHECK(od_sensor_bq27220_soc() == 0xFFu);
+    setup(4u);
+    script(0u, 50u);                   /* zero millivolts: a gauge fault */
+    od_sensor_bq27220_poll(&g_cfg, g_now_ms);
+    CHECK(od_sensor_bq27220_soc() == 0xFFu);
+
+    CASE("charging() keeps the third state and the pin polarity");
+    setup(4u);
+    CHECK(od_sensor_bq27220_charging(&g_cfg) == -1);
+    g_state_known = true;
+    g_state_level_high = true;
+    CHECK(od_sensor_bq27220_charging(&g_cfg) == 1);
+    g_cfg.power_option.charger_flags = OD_CHARGER_FLAG_STATE_ACTIVE_LOW;
+    CHECK(od_sensor_bq27220_charging(&g_cfg) == 0);
+    g_state_level_high = false;
+    CHECK(od_sensor_bq27220_charging(&g_cfg) == 1);
+}
+
 int main(void)
 {
     test_more_edges();
@@ -372,5 +400,6 @@ int main(void)
     test_ttl();
     test_config_and_first_match();
     test_init_establishes_the_charger();
+    test_getters();
     return OD_CHECK_REPORT_NONEMPTY("sensor_bq27220", 56u);
 }
