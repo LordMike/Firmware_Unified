@@ -998,6 +998,10 @@ static float readBatteryVoltageUncached() {
     return (adcAverage * scalingFactor) / (100000.0);
 }
 
+float readBatteryVoltageNow() {
+    return readBatteryVoltageUncached();
+}
+
 static constexpr uint32_t kBatteryVoltageTtlMs = 30000u;
 float readBatteryVoltage() {
     static uint32_t lastReadMs = 0;

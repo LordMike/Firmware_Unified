@@ -25,6 +25,7 @@ void epdSessionTick(void);       // millis()-poll from loop()/idleDelay(): expir
 bool epdSessionIsWarm(void);     // true when the panel is powered-idle (PWR_WARM)
 
 float readBatteryVoltage();
+float readBatteryVoltageNow();  // uncached, for the low-battery samples
 float readChipTemperature();
 void updatemsdata();
 void initio();

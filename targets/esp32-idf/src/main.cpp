@@ -40,6 +40,7 @@
 #include "od_hal_time.h"
 #include "od_hal_sleep.h"
 #include "od_sleep_hold.h"
+#include "low_battery.h"
 
 #include "esp_heap_caps.h"
 #include "sdkconfig.h"
@@ -261,6 +262,7 @@ void setup() {
     initio();
     if (rtc_power_off_wake) od_esp_reset_note_rtc_wake();
     securityBoot();
+    lowBatteryBoot(reset_reason, is_deep_sleep_wake);
     if (!is_deep_sleep_wake) {
         // Arm here rather than at declaration: this branch is the boot screen
         // redraw, and every real reset (power-on, panic, WDT, SW) clears the
@@ -982,6 +984,7 @@ void loop() {
     epdSessionTick();   // od_hal_uptime_ms()-poll: power the panel down screen_timeout_seconds after last release
     displayServiceDeferredBoot();   // boot screen owed by a config write that brought drive packets
     buzzerService();
+    lowBatteryTick(epdRefreshInProgress);
 
     // Reconcile advertising before any branch can claim the pass: this is the only path to
     // ble_gap_adv_start(), so a policy branch that returns early must not be able to skip it.
@@ -1197,7 +1200,7 @@ void enterDeepSleep(bool force, uint32_t overrideSleepSeconds) {
         od_log_debug("Skipping deep sleep - not battery powered (power_mode: %u)", globalConfig.power_option.power_mode);
         return;
     }
-    if (globalConfig.power_option.deep_sleep_time_seconds == 0) {
+    if (globalConfig.power_option.deep_sleep_time_seconds == 0 && !lowBatterySleepPending()) {
         od_log_debug("Skipping deep sleep - deep_sleep_time_seconds is 0");
         return;
     }
@@ -1250,6 +1253,7 @@ void enterDeepSleep(bool force, uint32_t overrideSleepSeconds) {
     // loop pass will service the resulting event.
     const LinkId displaced = linkMarkTerminal();
     abortToKnownState("deep sleep", false, displaced);
+    lowBatteryDrawBeforeSleep();
     // Panel power-down MUST sit below every early-return above (including the
     // min-wake hold): on mains (power_mode != 1) enterDeepSleep bails before here,
     // so a WARM panel stays warm and the keep-alive tick in idleDelay(2000) expires
