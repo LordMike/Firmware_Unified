@@ -6,6 +6,9 @@
  * rectangle (od_epd_set_window), as od_display does for a partial update. Built once per
  * target class: the defaults, and -DOD_EPD_WITH_WINDOW=0 (Telink). The
  * mode sequence is read from the packet buffer through io->seq_read, as on a target.
+ * OD_REPLAY_INFLATE=1 (the default) inflates deflated 0xAE sequences (seq_len bit 15) and 0xAF
+ * slots (slot bit 7) before the walk, as od_epd_cfg does on a target with a LUT cache; with 0
+ * they stay stored and read as absent, as on BG22.
  *
  * packets.bin holds framed length-prefixed packets ([number][id][len:2 LE][body]) as a
  * host would append them to a config. The 0xB1/0xAE/0xAF bodies are decoded with the
@@ -24,7 +27,12 @@
 #include <string.h>
 
 #include "od_epd.h"
+#include "od_epd_lut.h"
 #include "opendisplay_structs.h"
+
+#ifndef OD_REPLAY_INFLATE
+#define OD_REPLAY_INFLATE 1
+#endif
 
 _Static_assert(sizeof(struct DisplayModeHead) == 37, "0xAE head");
 _Static_assert(offsetof(struct DisplayModeHead, seq_len) == 35, "0xAE seq_len");
@@ -56,6 +64,57 @@ static void hexline(char tag, const uint8_t *d, size_t n)
     }
     printf(" %d\n", g_cs);
 }
+
+#if OD_REPLAY_INFLATE
+static uint16_t mem_reader(void *ctx, uint16_t off, uint8_t *dst, uint16_t len)
+{
+    memcpy(dst, (const uint8_t *)ctx + off, len);
+    return len;
+}
+
+static uint16_t crc16(const uint8_t *d, size_t n);
+
+/* Replace every deflated 0xAE sequence and 0xAF slot with its inflated form (bodies on the heap,
+ * freed at exit). A stored slot's CRC is checked before inflating, as od_epd_cfg does. */
+static int inflate_packets(void)
+{
+    static uint8_t out[OD_EPD_LUT_BYTES];
+    uint16_t n;
+    for (int i = 0; i < npk; i++) {
+        const uint8_t *b = pk[i].body;
+        if (pk[i].id == 0xAE && pk[i].len >= 37 && (rd16(b + 35) & 0x8000u)) {
+            uint16_t stored = rd16(b + 35) & 0x7FFFu;
+            if (37u + stored > pk[i].len) return 5;
+            if (!od_lut_inflate(mem_reader, (void *)(b + 37), stored, out, sizeof out, &n) || !n) return 5;
+            uint16_t tail = (uint16_t)(pk[i].len - 37u - stored);
+            uint8_t *nb = malloc(37u + n + tail);
+            if (!nb) return 5;
+            memcpy(nb, b, 37);
+            nb[35] = (uint8_t)n;
+            nb[36] = (uint8_t)(n >> 8);
+            memcpy(nb + 37, out, n);
+            memcpy(nb + 37 + n, b + 37 + stored, tail);
+            pk[i].body = nb;
+            pk[i].len = (uint16_t)(37u + n + tail);
+        } else if (pk[i].id == 0xAF && pk[i].len > 4 && (b[1] & 0x80u)) {
+            if (crc16(b + 4, pk[i].len - 4u) != rd16(b + 2)) return 5;
+            if (!od_lut_inflate(mem_reader, (void *)(b + 4), (uint16_t)(pk[i].len - 4u), out, sizeof out, &n) || !n)
+                return 5;
+            uint8_t *nb = malloc(4u + n);
+            if (!nb) return 5;
+            uint16_t c = crc16(out, n);
+            nb[0] = b[0];
+            nb[1] = (uint8_t)(b[1] & 0x7Fu);
+            nb[2] = (uint8_t)c;
+            nb[3] = (uint8_t)(c >> 8);
+            memcpy(nb + 4, out, n);
+            pk[i].body = nb;
+            pk[i].len = (uint16_t)(4u + n);
+        }
+    }
+    return 0;
+}
+#endif
 
 static void io_cmd(uint8_t c) { hexline('C', &c, 1); }
 static void io_data(const uint8_t *d, size_t n) { if (n) hexline('D', d, n); }
@@ -190,6 +249,10 @@ int main(int argc, char **argv)
         npk++;
         o += 4u + l;
     }
+#if OD_REPLAY_INFLATE
+    int irc = inflate_packets();
+    if (irc) return irc;
+#endif
     od_panel_desc_t d;
     memset(&d, 0, sizeof d);
     for (int i = 0; i < npk; i++) {

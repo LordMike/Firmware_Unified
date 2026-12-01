@@ -12,7 +12,9 @@ Per legacy panel_ic_type (panels/panel_ids.json):
   - panels.yaml entries are encoded from the YAML;
   - every view is replayed through shared/core/od_epd.c built with that class's limits, to show
     it runs;
-  - emit drive_presets.json and coverage.md.
+  - experimental refresh modes (gen_refresh_modes.py) are built on the stock class views and
+    merged into each class whose config they fit and whose replay accepts them;
+  - emit drive_presets.json, coverage.md, refresh_modes.json and tests/host/refresh_modes.inc.
 The IT8951 / FastEPD parallel ids get no sequence data: drive_presets.json `native_controllers`
 carries their 0xB3 display_controller packet and any native 0xAE modes, encoded from panels.yaml.
 Needs a C compiler; PyYAML only for the panels.yaml entries (falls back to the committed presets
@@ -34,9 +36,22 @@ import pdlib as P  # noqa: E402
 OUT_PRESETS = P.GENERATED / "drive_presets.json"
 DERIVED = json.loads((P.PANELS / "derived_2x.json").read_text())
 OUT_COVERAGE = P.GENERATED / "coverage.md"
+# Stock keys whose gen_refresh_modes.py set is merged into the published entry. 0x0042 is not:
+# its set is the EE02 7.09in (another panel on the same key, lab mode order), so merging it would
+# put 7.09in modes on the 13.3in.
+# Modes of a set kept out of the published entry (they stay in refresh_modes.json), keyed
+# (set, mode, class); class None = every class.
+REFRESH_LEFT_OUT = {
+    ("s73_spectra6", "test_cool", None): "upload-path acceptance test (stock set 6 as a custom table)",
+    ("s73_spectra6", "test_warm", None): "upload-path acceptance test (stock set 7 as a custom table)",
+    # The M3 Pro Silabs board + this panel is 8 B over the BG22 cap with full_quick in.
+    ("ep29yr_bwry", "full_quick", "bg22"): "BG22 config cap (M3 Pro Silabs + 2.9in is 8 B over with it)",
+}
+MERGE_REFRESH = frozenset({"0x0023", "0x001C", "0x001E", "0x001D", "0x0036", "0x0037", "0x0038",
+                           "0x0034", "0x003A", "0x0040", "0x003B"})
 
 FLOW_ORDER = ("full", "fast", "partial")
-SCHEMA_MINOR = 6
+SCHEMA_MINOR = 7
 GLASS_REPORTS = P.PANELS / "glass_reports.yaml"
 REPORT_FIELDS = ("panel", "target_class", "framed_sha256", "modes", "board", "firmware", "date",
                  "reporter", "source")
@@ -102,7 +117,7 @@ def seq_stats(pk: list[tuple[int, int, bytes]]) -> list[dict]:
     for _, pid, b in pk:
         if pid != P.PKT_MODE:
             continue
-        seq = b[37:37 + (b[35] | b[36] << 8)]
+        seq = P.mode_seq(b)[0]
         st = P.walk_seq(seq)
         out.append({"index": b[1], "seq_bytes": len(seq), "steps": P.count_steps(st),
                     "window": any(s[0] in ("window", "fill") for s in st)})
@@ -356,7 +371,9 @@ def load_glass_reports() -> list[dict]:
 
 def apply_glass_reports(key: str, views: dict[str, dict], reports: list[dict]) -> list[dict]:
     """Mark the modes a matching report saw on glass. A report matches only while the class's
-    framed bytes hash to its framed_sha256, so regenerated data is never inherited.
+    framed bytes hash to its framed_sha256, so regenerated data is never inherited. Where the
+    experimental modes were merged in, a report on the stock bytes still matches for the stock
+    modes it names (their sequences are unchanged) and is marked `on_stock_bytes`.
     Every view's modes gain `verified`; a view gains `glass_reports` (possibly empty), and its
     `verified` becomes glass once mode 0 has been seen. Returns the reports that no longer match."""
     stale = []
@@ -366,26 +383,115 @@ def apply_glass_reports(key: str, views: dict[str, dict], reports: list[dict]) -
         sha = hashlib.sha256(bytes.fromhex(v["framed_hex"])).hexdigest()
         mine = [r for r in reports if r["panel"] == key and r["target_class"] == cls]
         names = {m["name"] for m in v["modes"]}
+        exp = v.get("experimental") or {}
+        stock_sha = exp.get("base_framed_sha256") if exp.get("merged") else None
+        stock_names = {m["name"] for m in v["modes"] if not m.get("experimental_note")}
         applied = []
         for r in mine:
             unknown = sorted(set(r["modes"]) - names)
             if unknown:
                 raise SystemExit(f"glass_reports.yaml: {key} {cls} has no mode {', '.join(unknown)}")
-            if r["framed_sha256"] != sha:
+            on_stock = r["framed_sha256"] == stock_sha and set(r["modes"]) <= stock_names
+            if r["framed_sha256"] != sha and not on_stock:
                 stale.append(r)
                 continue
             applied.append({f: r[f] for f in REPORT_FIELDS if f not in ("panel", "target_class")}
-                           | ({"note": r["note"]} if r.get("note") else {}))
+                           | ({"note": r["note"]} if r.get("note") else {})
+                           | ({"on_stock_bytes": True} if on_stock else {}))
         seen = {n for r in applied for n in r["modes"]}
         for m in v["modes"]:
-            m["verified"] = "glass" if m["name"] in seen or base == "glass" else base
+            own = "untested" if m.get("experimental_note") else base
+            m["verified"] = "glass" if m["name"] in seen or own == "glass" else own
         v["glass_reports"] = applied
         if v["modes"] and v["modes"][0]["verified"] == "glass":
             v["verified"] = "glass"
     return stale
 
 
-def build(prev: dict | None) -> tuple[dict, str]:
+def compressed_packets(pk: list[tuple[int, int, bytes]]) -> bool:
+    """True when any 0xAE sequence or 0xAF table is deflated (BG22 has no inflate for them)."""
+    return any((pid == P.PKT_MODE and struct.unpack_from("<H", b, 35)[0] & P.SEQ_COMPRESSED) or
+               (pid == P.PKT_LUT and b[1] & 0x80) for _, pid, b in pk)
+
+
+def merge_refresh(views: dict[str, dict], rp: dict, base_pk: list[dict], W: int, H: int) -> None:
+    """Merge one gen_refresh_modes.py set into every class view it suits, in place.
+    A class keeps its stock data when it was not built from the same packets, cannot inflate
+    the set, would pass its config cap, or refuses a mode or the sleep in replay. The view's
+    `experimental` says which, and keeps the stock hash older glass reports were taken on.
+    Left out: a mode whose table the host builds per update (its slot has no 0xAF; INLINE_LUT),
+    since no host sends one yet and every host would be refused on it, and REFRESH_LEFT_OUT."""
+    have = {x["slot"] for x in rp["luts"]}
+    for cls, v in views.items():
+        left_out = {m["mode_index"]: (m["name"], "host-built table every update (INLINE_LUT)")
+                    for m in rp["modes"]
+                    if any(s not in have for s in ([] if m["lut_slot"] is None else
+                                                   m["lut_slot"] if isinstance(m["lut_slot"], list)
+                                                   else [m["lut_slot"]]))}
+        left_out |= {m["mode_index"]: (m["name"], why)
+                     for m in rp["modes"] for c in (None, cls)
+                     for why in [REFRESH_LEFT_OUT.get((rp["name"], m["name"], c))] if why}
+        # Slots any kept 0xAE names (lut_slot[0..passes), 0xFF = none).
+        used = {s for x in rp["packets"] if x["id"] == P.PKT_MODE
+                for b in [bytes.fromhex(x["body_hex"])] if b[1] not in left_out
+                for s in b[19:19 + b[15]] if s != 0xFF}
+        src = [x for x in rp["packets"]
+               if not (x["id"] == P.PKT_MODE and bytes.fromhex(x["body_hex"])[1] in left_out)
+               and not (x["id"] == P.PKT_LUT and bytes.fromhex(x["body_hex"])[1] & 0x0F not in used)
+               and not (x["id"] == P.PKT_CAL and bytes.fromhex(x["body_hex"])[1] in left_out)]
+        # Published order: 0xB1, then every 0xAE, 0xAF and 0xB0, each in mode / slot order.
+        order = [P.PKT_PANEL, P.PKT_MODE, P.PKT_LUT, P.PKT_CAL]
+        src = sorted(src, key=lambda x: order.index(x["id"]))
+        pk = [(i + 1, x["id"], bytes.fromhex(x["body_hex"])) for i, x in enumerate(src)]
+        blob = frame_all(pk)
+        exp = {m["mode_index"]: m for m in rp["modes"] if m["mode_index"] not in left_out}
+        info = {"source": "panels/generated/refresh_modes.json", "set": rp["name"],
+                "base_framed_sha256": hashlib.sha256(bytes.fromhex(v["framed_hex"])).hexdigest(),
+                "base_drive_bytes": v["drive_bytes"], "modes": [m["name"] for m in exp.values()],
+                **({"left_out": dict(left_out.values())} if left_out else {})}
+        why = None
+        if v["status"] == "blocked" or not v["packets"]:
+            why = "stock data blocked for this class"
+        elif [(x["id"], x["body_hex"]) for x in v["packets"]] != \
+                [(x["id"], x["body_hex"]) for x in base_pk]:
+            why = "this class's stock data differs from the set's base"
+        elif not P.CLASSES[cls]["inflate"] and compressed_packets(pk):
+            why = "deflated sequences or tables: this class has no inflate for them"
+        elif P.TYPICAL_BASE + len(blob) > P.CLASSES[cls]["config"]:
+            why = f"{P.TYPICAL_BASE} + {len(blob)} B passes the {P.CLASSES[cls]['config']} B config cap"
+        else:
+            bad = [str(i) for i in sorted({m["index"] for m in v["modes"]} | set(exp))
+                   if P.replay(blob, str(i), cls, [W, H])[0] != 0]
+            if P.replay(blob, "sleep", cls, [W, H])[0] != 0:
+                bad.append("sleep")
+            if bad:
+                why = "replay refuses " + ", ".join(bad)
+        if why:
+            v["experimental"] = {**info, "merged": False, "why": why}
+            continue
+        stats = {s["index"]: s for s in seq_stats(pk)}
+        modes = [dict(m) for m in v["modes"]]
+        for i, m in sorted(exp.items()):
+            modes.append({"index": i, "name": m["name"], "refresh": m["name"], "passes": m["passes"],
+                          **({"color_scheme": m["color_scheme"]} if "color_scheme" in m else {}),
+                          "experimental": True, "experimental_note": m["experimental_note"],
+                          "temp_window_c": m["temp_window_c"], "temp_policy": m["temp_policy"],
+                          "budget_cost": m["budget_cost"], "hold_mask": m["hold_mask"],
+                          "held_k_code": m["held_k_code"]})
+        for m in modes:
+            s = stats.get(m["index"])
+            if s:
+                m.update({"seq_bytes": s["seq_bytes"], "steps": s["steps"],
+                          "fits": {k: fits_class(s, k) for k in P.CLASSES}})
+                if m.get("experimental_note"):
+                    m["window"] = s["window"]
+        n, fits = sizes(blob)
+        v.update({"modes": modes, "packets": packets_json(pk), "framed_hex": blob.hex(),
+                  "drive_bytes": n, "fits_config": P.TYPICAL_BASE + n <= P.CLASSES[cls]["config"],
+                  "fits": fits, "experimental": {**info, "merged": True}})
+
+
+def build(prev: dict | None) -> tuple[dict, str, str, str]:
     ids = json.loads((P.PANELS / "panel_ids.json").read_text())["ids"]
     for cls in P.CLASSES:
         P.build_replay(cls)
@@ -397,6 +503,8 @@ def build(prev: dict | None) -> tuple[dict, str]:
             raise SystemExit(f"glass_reports.yaml: {r['panel']} is not a panel key (or is an alias)")
     stale_reports: list[dict] = []
     prev_entries = (prev or {}).get("panels", {})
+    import gen_refresh_modes as R
+    refresh: dict[str, dict] = {}
 
     gray_notes: dict[str, list[str]] = {}
     for gkey, (bw, flows) in GRAY_INTO.items():
@@ -478,7 +586,10 @@ def build(prev: dict | None) -> tuple[dict, str]:
         if glass:
             ent = yml[num]
             p["yaml_untested"] = ent.get("status") == "untested"
-            web = (prev_entries.get(key) or {}).get("packets")
+            pe = prev_entries.get(key) or {}
+            # Merged packets are not the YAML's: never fall back to them.
+            web = None if (pe.get("targets") or {}).get("default", {}).get("experimental", {}).get("merged") \
+                else pe.get("packets")
             pk = glass_packets(ent, web if web else None)
             gmodes = [{"index": i, "name": m["name"], "refresh": m["name"] if m["name"] in ("fast", "partial") else "full",
                        "passes": m.get("passes", 1),
@@ -520,6 +631,13 @@ def build(prev: dict | None) -> tuple[dict, str]:
                 e["notes"].append(f"DOUBT: code_map {code_map_of(p)} is bb_epaper's pColorLookup; for EP42YR "
                                   "and EP75YR that lookup is the identity while the glass panels.yaml "
                                   "entries use [0,1,3,2], so the BWRY code order of this panel is unproven")
+        if key in R.BUILDERS:
+            d = views["default"]
+            R.BASE[key] = {"packets": d["packets"], "width": p["width"], "height": p["height"],
+                           "color_scheme": e["color_scheme"], "frame_layout": e.get("frame_layout")}
+            refresh[key] = R.BUILDERS[key]()
+            if key in MERGE_REFRESH:
+                merge_refresh(views, refresh[key], d["packets"], p["width"], p["height"])
         stale_reports += apply_glass_reports(key, views, reports)
         top = views["default"]
         for k in TOP_FROM_CLASS:
@@ -529,6 +647,7 @@ def build(prev: dict | None) -> tuple[dict, str]:
         e["targets"] = {cls: {k: v for k, v in views[cls].items() if k != "equivalence" or cls != "default"}
                         for cls in P.CLASSES}
         e["fits_target"] = {cls: bool(top["packets"]) and top["status"] != "blocked" and
+                            views[cls]["packets"] == top["packets"] and
                             all(m.get("fits", {}).get(cls, False) for m in top["modes"]) and
                             P.TYPICAL_BASE + top["drive_bytes"] <= P.CLASSES[cls]["config"]
                             for cls in P.CLASSES}
@@ -582,7 +701,11 @@ def build(prev: dict | None) -> tuple[dict, str]:
                        for k, v in REPLACED.items()}},
         "native_controllers": native_controllers(prev),
     }
-    return presets, coverage_md(out, bg22_out, stale_reports)
+    missing = sorted(set(R.BUILDERS) - set(refresh))
+    if missing:
+        raise SystemExit(f"refresh modes: no stock entry built for {', '.join(missing)}")
+    rm_json, rm_inc = R.render(refresh)
+    return presets, coverage_md(out, bg22_out, stale_reports), rm_json, rm_inc
 
 
 def _why(e: dict, v: dict) -> str:
@@ -659,19 +782,21 @@ def main() -> int:
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     prev = json.loads(OUT_PRESETS.read_text()) if OUT_PRESETS.exists() else None
-    presets, cov = build(prev)
+    presets, cov, rm_json, rm_inc = build(prev)
+    import gen_refresh_modes as R
     targets = [(OUT_PRESETS, presets)]
+    texts = [(OUT_COVERAGE, cov), (R.OUT_JSON, rm_json), (R.OUT_INC, rm_inc)]
     if a.check:
         stale = [str(path) for path, obj in targets
                  if not path.exists() or json.loads(path.read_text()) != json.loads(json.dumps(obj))]
-        if not OUT_COVERAGE.exists() or OUT_COVERAGE.read_text() != cov:
-            stale.append(str(OUT_COVERAGE))
+        stale += [str(path) for path, txt in texts if not path.exists() or path.read_text() != txt]
         for s in stale:
             print(f"stale: {s}")
         return 1 if stale else 0
     for path, obj in targets:
         P.dump_json(obj, path)
-    OUT_COVERAGE.write_text(cov)
+    for path, txt in texts:
+        path.write_text(txt)
     for line in cov.splitlines():
         if line.startswith("Totals"):
             print(line)

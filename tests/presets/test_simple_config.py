@@ -290,10 +290,12 @@ class TestFirmwareParse(unittest.TestCase):
                 if len(blob) + G.options_bytes(b) > cap:
                     why.append(f"{len(blob)} B + options {G.options_bytes(b)} B > cap {cap} B")
                 if drive is not None and drive["status"] != "native":
+                    # mode_count is one past the highest index; a left-out mode leaves a gap
+                    count = max(m["index"] for m in drive["modes"]) + 1
                     want = len(drive["modes"])
-                    if (r["drive"], r["load"], r["modes"], r["selected"]) != (1, 1, want, want):
-                        why.append(f"drive={r['drive']} load={r['load']} modes={r['modes']}/{want} "
-                                   f"selected={r['selected']}")
+                    if (r["drive"], r["load"], r["modes"], r["selected"]) != (1, 1, count, want):
+                        why.append(f"drive={r['drive']} load={r['load']} modes={r['modes']}/{count} "
+                                   f"selected={r['selected']}/{want}")
                 if why:
                     failures.append(f"[{cls}] {name}: " + "; ".join(why))
         self.assertGreater(total, 0)
