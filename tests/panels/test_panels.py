@@ -3,11 +3,11 @@
 and byte-identity of the glass entries with the website presets.
 
     python3 tests/panels/test_panels.py            (stdlib unittest; needs a C compiler)
-    OD_PANELS_STALE=1 python3 tests/panels/...     also regenerate from bb_epaper and diff
+    OD_PANELS_STALE=1 python3 tests/panels/...     also check the tests/host/*.inc copies
 
 The equivalence test replays the committed packets through shared/core/od_epd.c and compares
-against the committed bb_epaper streams (panels/generated/bbep_streams.json), so it needs no
-bb_epaper checkout. The staleness test does, and is skipped without one.
+against the recorded bb_epaper streams (panels/generated/bbep_streams.json). The staleness test
+regenerates everything from panels/bbep_capture_<rev>.json.gz and panels.yaml and diffs it.
 """
 from __future__ import annotations
 
@@ -552,7 +552,7 @@ class Glass(unittest.TestCase):
                                     for w in ("wave_colour", "wave_edit")])
 
 
-@unittest.skipUnless(os.environ.get("OD_PANELS_STALE") == "1", "set OD_PANELS_STALE=1 (needs the bb_epaper clone)")
+@unittest.skipUnless(os.environ.get("OD_PANELS_STALE") == "1", "set OD_PANELS_STALE=1")
 class DisplayPresets(unittest.TestCase):
     """tests/host/display_presets.inc and ee02_spectra_preset.inc are copied from this database;
     catch them drifting."""

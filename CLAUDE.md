@@ -183,8 +183,8 @@ before proposing anything under `shared/`; extend the pattern as targets are imp
     `struct od_config_asm` changes size with this macro, so any host test or target build mixing
     caps across translation units is an ABI mismatch — `tests/host/` compiles a separate
     `od_shared_silabs` for this reason.
-13. **`third_party/` is exempt from the one rule** — `bb_epaper` picks its IO backend by `#ifdef`.
-    Still one vendored copy for all targets; do not move it into `shared/`.
+13. **`third_party/` is exempt from the one rule** — FastEPD picks its IO by `#ifdef`. One
+    vendored copy for all targets; do not move it into `shared/`.
 14. **Headers beat design docs.** Where `targets/esp32-idf/hal/*.h` and docs/SHARED_API_DESIGN.md
     disagree, fix the doc.
 15. **`OD_COLOR_SCHEME_GRAY8` is a reserved identity, not an implemented scheme** (C-color,
@@ -216,7 +216,7 @@ before proposing anything under `shared/`; extend the pattern as targets are imp
 `shared/{protocol,core,compress,hal}` — wire contract / dispatch + config + transfer + auth /
 inflate engines / interfaces targets implement.
 `targets/{esp32-idf,nordic-zephyr,efr32bg22-slc}` — chip drivers + build system + HAL impl.
-`third_party/` vendored cross-target libs (bb_epaper); `tools/`; `docs/`.
+`third_party/` vendored libs (FastEPD, qrcode, boot logo); `tools/`; `docs/`.
 `panels/` — panel drive data (`panels/README.md`).
 `presets/simple_config/` — the simple-config presets (board, display, power) hosts read from
 `presets/generated/simple_config_presets.json`. **New devices and presets are added there, in

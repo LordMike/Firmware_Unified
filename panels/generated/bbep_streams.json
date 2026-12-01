@@ -74807,40 +74807,5 @@
    },
    "rects": {}
   }
- },
- "drift_vs_vendored": [
-  "EP42_400x300: full, fast, partial differ in 5dccfbb",
-  "EP42B_400x300: full, fast differ in 5dccfbb",
-  "EP102_80x128: full, partial differ in 5dccfbb",
-  "EP42R2_400x300: full, fast differ in 5dccfbb",
-  "EP37_240x416: full, partial differ in 5dccfbb",
-  "EP37B_240x416: full, fast, partial differ in 5dccfbb",
-  "EP213_104x212: full differ in 5dccfbb",
-  "EP75_800x480: full, fast, partial differ in 5dccfbb",
-  "EP75_800x480_GEN2: full, fast, partial differ in 5dccfbb",
-  "EP29_128x296: full, fast, partial differ in 5dccfbb",
-  "EP583_648x480: full, fast, partial differ in 5dccfbb",
-  "EP73_SPECTRA_800x480: full, fast differ in 5dccfbb",
-  "EP74R_640x384: full differ in 5dccfbb",
-  "EP583R_600x448: full differ in 5dccfbb",
-  "EP75R_800x480: full differ in 5dccfbb",
-  "EP29R2_128x296: full differ in 5dccfbb",
-  "EP41_640x400: full differ in 5dccfbb",
-  "EP213R2_122x250: full, fast differ in 5dccfbb",
-  "EP1085_1360x480: full differ in 5dccfbb",
-  "EP31_240x320: full, fast, partial differ in 5dccfbb",
-  "EP75YR_800x480: fast differ in 5dccfbb",
-  "EP42B_400x300_4GRAY: full, fast differ in 5dccfbb",
-  "EP397_800x480: partial differ in 5dccfbb",
-  "EP397_800x480_4GRAY: full differ in 5dccfbb",
-  "EP368_792x528: full, fast, partial differ in 5dccfbb",
-  "EP40_SPECTRA_400x600: fast differ in 5dccfbb",
-  "EP133_SPECTRA_1200x1600: full differ in 5dccfbb",
-  "EP213B_122x250_4GRAY: absent in 5dccfbb",
-  "EP29_168x384: absent in 5dccfbb",
-  "EP29_168x384_4GRAY: absent in 5dccfbb",
-  "EP42Z_400x300: absent in 5dccfbb",
-  "EP42C_400x300: absent in 5dccfbb",
-  "EP42R3_400x300: absent in 5dccfbb"
- ]
+ }
 }

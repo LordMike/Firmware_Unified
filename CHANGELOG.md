@@ -15,6 +15,13 @@ required for now: a version without one is released with notes that say so.
   includes the two headers, and the RECT / mode-tail fallbacks in `od_drive_rect.h` and
   `od_drive_app.h` are gone. READ_IDENT reports `proto_minor` 8 (was 5). No other wire change.
 
+### Removed
+
+- bb_epaper is no longer vendored. No target has compiled it since 3.0. The panel data tools read
+  its 2.x streams from a recorded capture (`panels/bbep_capture_4edfa7f.json.gz`) instead of
+  building the library on the host, so `gen_all.py`, `gen_refresh_modes.py --check` and the panel
+  tests run without a bb_epaper clone, and CI no longer fetches one.
+
 ## [3.3.0]
 
 Simple-config presets published with the firmware, pins held through deep sleep, a deep-sleep

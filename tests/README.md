@@ -24,7 +24,7 @@ host/        host build of shared/ + CTest wiring (tests/host/CMakeLists.txt, dr
              (dispatch_corpus) and replay_vectors.py (the py-opendisplay side)
 fuzz/        libFuzzer harnesses over the pre-auth surface (session open/auth, PIPE, config_drive)
              with their committed seed corpora under fuzz/corpus/<target>/
-panels/      test_panels.py: drive presets (panels/generated/) replayed through od_epd vs bb_epaper
+panels/      test_panels.py: drive presets (panels/generated/) replayed through od_epd vs the recorded bb_epaper streams
 cmake/       shared CMake helpers
 ```
 

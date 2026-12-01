@@ -4,7 +4,6 @@
  "schema_minor": 6,
  "sources": {
   "bb_epaper": "4edfa7f",
-  "bb_epaper_vendored": "5dccfbb",
   "panel_ids": {
    "Firmware": "2cd03db",
    "opendisplay.org_2": "a1216df",

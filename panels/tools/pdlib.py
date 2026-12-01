@@ -1,10 +1,11 @@
-"""Panel drive data: encoder, bb_epaper capture, derivation, od_epd equivalence.
+"""Panel drive data: encoder, the recorded bb_epaper capture, derivation, od_epd equivalence.
 
 Stdlib only (PyYAML is needed only to re-encode panels.yaml). Wire layouts follow
 shared/protocol/opendisplay_structs.h; the C replay harness static-asserts the same offsets.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -51,8 +52,8 @@ CLASSES = {
 }
 TYPICAL_BASE = 3 + 2 + 24 + 24 + 32 + 48 + 24 + 32 + 32 + 66 + 130
 
-BBEP_REF_REV = "4edfa7f"   # what Firmware origin/main pins (platformio.ini)
-BBEP_VENDORED_REV = "5dccfbb"
+BBEP_REF_REV = "4edfa7f"   # the bb_epaper revision Firmware 2.x pinned
+CAPTURE = PANELS / f"bbep_capture_{BBEP_REF_REV}.json.gz"
 
 FLAG_NAMES = {
     0x0001: "RED_SWAPPED", 0x0002: "BITBANG", 0x0004: "3COLOR", 0x0008: "4COLOR",
@@ -306,36 +307,6 @@ def _cc(kind: str) -> str:
     raise RuntimeError(f"no host {kind} compiler")
 
 
-def bbep_source(rev: str | None = None) -> tuple[Path, str]:
-    """-> (bb_epaper src dir, revision). The reference revision comes from the upstream clone
-    (OD_BBEP_UPSTREAM, default ../bb_epaper) via git archive; else third_party (vendored)."""
-    rev = rev or os.environ.get("OD_BBEP_REV", BBEP_REF_REV)
-    if rev != BBEP_VENDORED_REV:
-        up = Path(os.environ.get("OD_BBEP_UPSTREAM", str(REPO.parent / "bb_epaper")))
-        if not (up / ".git").exists():
-            up = REPO.parents[1] / "bb_epaper"
-        if (up / ".git").exists():
-            dst = BUILD / f"bb_epaper-{rev}"
-            if not (dst / "src" / "bb_ep.inl").exists():
-                dst.mkdir(parents=True, exist_ok=True)
-                arch = subprocess.run(["git", "-C", str(up), "archive", rev, "src"],
-                                      check=True, capture_output=True).stdout
-                subprocess.run(["tar", "-x", "-C", str(dst)], input=arch, check=True)
-            return dst / "src", rev
-        raise RuntimeError(f"bb_epaper {rev} needs the upstream clone (set OD_BBEP_UPSTREAM)")
-    return REPO / "third_party" / "bb_epaper" / "src", BBEP_VENDORED_REV
-
-
-def build_capture(src: Path, rev: str) -> Path:
-    out = BUILD / f"bbep_capture-{rev}"
-    hdr = (src / "bb_epaper.h").read_text(errors="replace")
-    dt = "long" if re.search(r"void\s+delay\s*\(\s*long", hdr) else "int"
-    BUILD.mkdir(parents=True, exist_ok=True)
-    subprocess.run([_cc("c++"), "-std=gnu++17", "-w", f"-DREC_DELAY_T={dt}", f"-I{src}",
-                    f"-I{HARNESS}", str(HARNESS / "bbep_capture.cpp"), "-o", str(out)], check=True)
-    return out
-
-
 def build_replay(cls: str = "default") -> Path:
     out = BUILD / f"od_epd_replay-{cls}"
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -349,53 +320,13 @@ def build_replay(cls: str = "default") -> Path:
     return out
 
 
-def enum_names(src: Path) -> list[str]:
-    """bb_epaper panel enum, index -> name, parsed from bb_epaper.h (comment lines skipped)."""
-    h = (src / "bb_epaper.h").read_text(errors="replace")
-    blk = h[h.index("EP_PANEL_UNDEFINED=0"):h.index("EP_PANEL_COUNT")]
-    names = []
-    for line in blk.splitlines():
-        line = line.strip()
-        if not line or line.startswith("//"):
-            continue
-        m = re.match(r"([A-Za-z0-9_]+)\s*(=\s*0)?\s*,", line)
-        if m:
-            names.append(m.group(1))
-    return names
-
 # ----------------------------------------------------------------------------- capture
 
-def capture(rev: str | None = None) -> dict:
-    src, rev = bbep_source(rev)
-    exe = build_capture(src, rev)
-    names = enum_names(src)
-    text = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
-    text += subprocess.run([str(exe), "rects"], check=True, capture_output=True, text=True).stdout
-    panels: dict[str, dict] = {}
-    cur = flow = None
-    for line in text.splitlines():
-        t = line.split()
-        if t[0] == "P" and names[int(t[1])] in panels:
-            cur = panels[names[int(t[1])]]
-        elif t[0] == "F" and len(t) == 6:
-            r = cur.setdefault("rects", {}).setdefault(t[1], {"rect": [int(x) for x in t[2:6]], "events": []})
-            flow = r["events"]
-        elif t[0] == "P":
-            idx = int(t[1])
-            cur = {"enum": idx, "name": names[idx], "width": int(t[2]), "height": int(t[3]),
-                   "chip": CHIP.get(int(t[4]), str(t[4])), "flags": int(t[5]),
-                   "x_offset": int(t[6]), "has_fast": t[7] == "1", "has_part": t[8] == "1",
-                   "flows": {}}
-            panels[cur["name"]] = cur
-        elif t[0] == "L":
-            cur["lookup"] = [int(x) for x in t[1:]]
-        elif t[0] == "F":
-            flow = cur["flows"].setdefault(t[1], [])
-        elif t[0] == "E":
-            flow = None
-        else:
-            flow.append(line)
-    return {"bb_epaper": rev, "panels": panels}
+def capture() -> dict:
+    """The 2.x reference streams: bb_epaper BBEP_REF_REV run on the host against a recording
+    SPI/GPIO/delay backend, per panel enum, with the call sequence Firmware 2.x performed. The
+    library is no longer in this tree; the record is data (panels/README.md § How the data is made)."""
+    return json.loads(gzip.decompress(CAPTURE.read_bytes()))
 
 
 def flag_names(flags: int) -> list[str]:

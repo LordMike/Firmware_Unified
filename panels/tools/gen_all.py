@@ -5,9 +5,8 @@
     python3 panels/tools/gen_all.py --check   exit 1 if a committed output is stale
 
 Pipeline per legacy panel_ic_type (panels/panel_ids.json):
-  1. capture: build bb_epaper (BBEP_REF_REV) against the recording backend and record the
-     2.x full / fast / partial / sleep flows, plus the partial flow for three sub-rectangles
-     (tests/panels/harness/bbep_capture.cpp);
+  1. capture: the recorded 2.x full / fast / partial / sleep flows of bb_epaper BBEP_REF_REV,
+     plus the partial flow for three sub-rectangles (panels/bbep_capture_<rev>.json.gz);
   2. derive, once per target class (pdlib.CLASSES: the od_epd defaults, and BG22 without
      WINDOW/FILL): normalise each flow, turn it into od_epd steps, move oversize
      payloads into a LUT slot, give partial modes WINDOW/FILL where the class has them, encode
@@ -17,7 +16,7 @@ Pipeline per legacy panel_ic_type (panels/panel_ids.json):
   4. emit drive_presets.json, bbep_streams.json and coverage.md.
 The IT8951 / FastEPD parallel ids get no sequence data: drive_presets.json `native_controllers`
 carries their 0xB3 display_controller packet and any native 0xAE modes, encoded from panels.yaml.
-Needs a C/C++ compiler and the bb_epaper clone (OD_BBEP_UPSTREAM); PyYAML only for the
+Needs a C compiler; PyYAML only for the
 panels.yaml entries (falls back to the committed presets when it is missing).
 """
 from __future__ import annotations
@@ -370,7 +369,7 @@ def equivalence(p: dict, d: dict, blob: bytes, cls: str) -> dict:
 def gray_source_packets(bw_enum: str, gray_enum: str) -> list[tuple[int, bytes]]:
     """(packet id, body) of a BW enum's derived drive data with the gray enum's full flow as
     gray4 (bb_epaper plane order), for builders that need a gray flow of a panel with no entry."""
-    cap = P.capture(P.BBEP_REF_REV)
+    cap = P.capture()
     p, g = cap["panels"][bw_enum], cap["panels"][gray_enum]
     p["gray_flows"] = {"gray4": {"events": g["flows"]["full"], "layout": P.frame_layout(g),
                                  "scheme": P.native_scheme(g), "swap": False, "enum": gray_enum,
@@ -549,8 +548,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
     ids = json.loads((P.PANELS / "panel_ids.json").read_text())["ids"]
     for cls in P.CLASSES:
         P.build_replay(cls)
-    cap = P.capture(P.BBEP_REF_REV)
-    vend = P.capture(P.BBEP_VENDORED_REV)
+    cap = P.capture()
     yml = load_yaml()
     reports = load_glass_reports()
     known = set(ids)
@@ -561,7 +559,6 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
     prev_entries = (prev or {}).get("panels", {})
 
     streams = {"bb_epaper": cap["bb_epaper"], "panels": {}}
-    drift = []
     for name, p in cap["panels"].items():
         streams["panels"][name] = {
             "chip": p["chip"], "flags": P.flag_names(p["flags"]), "width": p["width"],
@@ -569,14 +566,6 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
             "flows": {f: [tok_json(t) for t in P.normalise(ev, "bbep")] for f, ev in p["flows"].items()},
             "rects": {k: {"rect": r["rect"], "tokens": [tok_json(t) for t in P.normalise(r["events"], "bbep")]}
                       for k, r in sorted((p.get("rects") or {}).items())}}
-        v = vend["panels"].get(name)
-        if v is None:
-            drift.append(f"{name}: absent in {P.BBEP_VENDORED_REV}")
-        else:
-            diff = [f for f in p["flows"] if P.normalise(p["flows"][f], "bbep") !=
-                    P.normalise(v["flows"].get(f, []), "bbep")]
-            if diff:
-                drift.append(f"{name}: {', '.join(diff)} differ in {P.BBEP_VENDORED_REV}")
 
     gray_notes: dict[str, list[str]] = {}
     for gkey, (bw, flows) in GRAY_INTO.items():
@@ -755,7 +744,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
 
     presets = {
         "schema": "opendisplay.drive_presets", "schema_version": 1, "schema_minor": SCHEMA_MINOR,
-        "sources": {"bb_epaper": cap["bb_epaper"], "bb_epaper_vendored": P.BBEP_VENDORED_REV,
+        "sources": {"bb_epaper": cap["bb_epaper"],
                     "panel_ids": json.loads((P.PANELS / "panel_ids.json").read_text())["sources"],
                     "panels_yaml_sha256": P.sha256(P.PANELS / "panels.yaml")},
         "caps": {**P.CAPS, "typical_base_config_bytes": P.TYPICAL_BASE,
@@ -775,8 +764,7 @@ def build(prev: dict | None) -> tuple[dict, dict, str]:
                        for k, v in REPLACED.items()}},
         "native_controllers": native_controllers(prev),
     }
-    streams["drift_vs_vendored"] = drift
-    return presets, streams, coverage_md(out, drift, bg22_out, stale_reports)
+    return presets, streams, coverage_md(out, bg22_out, stale_reports)
 
 
 def _why(e: dict, v: dict) -> str:
@@ -789,7 +777,7 @@ def _why(e: dict, v: dict) -> str:
     return ", ".join(v.get("blocked_on") or [])
 
 
-def coverage_md(out: dict, drift: list[str], bg22_out: dict, stale_reports: list[dict]) -> str:
+def coverage_md(out: dict, bg22_out: dict, stale_reports: list[dict]) -> str:
     lines = ["# Drive-data coverage", "",
              "Generated by `panels/tools/gen_all.py`; do not edit. `default` = od_epd defaults "
              f"({P.CLASSES['default']['max_steps']} steps, WINDOW/FILL; ESP32, Nordic); `bg22` = "
@@ -845,8 +833,6 @@ def coverage_md(out: dict, drift: list[str], bg22_out: dict, stale_reports: list
         need = b["full_needs"]
         need_s = f"{need['seq_max']} B / {need['steps']} steps" if need else "-"
         lines.append(f"| {k} | {b['name']} | {','.join(b['blocked_on'])} | {need_s} |")
-    lines += ["", f"## bb_epaper drift {P.BBEP_REF_REV} vs vendored {P.BBEP_VENDORED_REV}", ""]
-    lines += [f"- {x}" for x in drift] or ["- none"]
     return "\n".join(lines) + "\n"
 
 

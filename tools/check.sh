@@ -91,10 +91,8 @@ boundary_includes() {
     # exemption on the INCLUDE TARGET, not the line: a bare `grep -v od_hal_` would excuse
     # `#include <esp_wifi.h> /* od_hal_ */`.
     local exempt='#[[:space:]]*include[[:space:]]*[<"][[:space:]]*hal/od_hal_'
-    # third_party/ is deliberately NOT scanned: bb_epaper selects its IO backend by #ifdef and
-    # every backend includes vendor headers, so it can never satisfy this rule -- but it is one
-    # vendored copy shared by all targets, not a per-target fork. Do not "fix" it by moving it
-    # under shared/.
+    # third_party/ is deliberately NOT scanned: FastEPD selects its IO by #ifdef and includes
+    # vendor headers, so it can never satisfy this rule. Do not "fix" it by moving it under shared/.
     local hits rc
     # Preserve grep status; an unreadable tree is unproven.
     hits=$(grep -rInE "$pattern" shared/)
@@ -1607,11 +1605,8 @@ else
 fi
 
 # ======================================================================================= esp32 ==
-# THE SHIM IS GONE, and this is what keeps it gone. It replaces compat/ratchet.sh, whose metric
-# was "how many files INCLUDE a shim header" -- a count that reached 0 while three call sites
-# were still reaching shim primitives, because `delay(long)` and `millis()` are declared by an
-# OD-PATCH in third_party/bb_epaper/src/bb_epaper.h, not by any header the ratchet grepped for.
-# So this checks CALLS, which is the property that actually matters.
+# THE SHIM IS GONE, and this is what keeps it gone. It checks CALLS, not includes: a primitive
+# such as `delay(long)` can be declared by a vendored header no include grep would catch.
 #
 # vendor/ is exempt BY DESIGN, not by oversight: fastepd_adapter.cpp exists precisely to supply
 # these primitives to the vendored library that demands them, and third_party/ is exempt from

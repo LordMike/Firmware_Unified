@@ -17,7 +17,6 @@ than updated because a list of solved problems reads as a list of open ones.
 
 `build.sh` sources ESP-IDF itself if it is not on `PATH` (it never is — the install is
 activated per shell). Each board produces one merged image flashed at offset 0; see
-[docs/BBEPAPER_IO_BACKENDS.md](../../docs/BBEPAPER_IO_BACKENDS.md) for the panel layer and
 `release/MANIFEST.txt` for the per-board chip and flash command.
 
 ### Verified on hardware (s3-n16r8-extuart-debug, 2026-08-05) — after phase C
@@ -289,10 +288,9 @@ bb_epaper's side. Both forward to `od_hal_time`.
 > specification". It is not — it is a text grep that does not evaluate `#ifdef`, and most of
 > what it lists is unreachable. The script now says so itself.
 
-**Containment.** `third_party/bb_epaper/src`, `third_party/FastEPD/src` and `vendor/fastepd` are
-all **off the component include path**; `main/CMakeLists.txt` grants each to a named list of
-translation units. Adding a consumer is a deliberate edit there. Verified by trying it: an
-unlisted file including any of the three fails to compile.
+**Containment.** `third_party/FastEPD/src` and `vendor/fastepd` are **off the component include
+path**; `main/CMakeLists.txt` grants each to a named list of translation units. Adding a consumer
+is a deliberate edit there.
 
 **Still owed:** the `od_hal_panel` repoint. `hal/od_hal_panel.{h,c}` and the two backends under
 `panel/` exist and compile, but **nothing calls them yet** — `display_service.cpp` still drives

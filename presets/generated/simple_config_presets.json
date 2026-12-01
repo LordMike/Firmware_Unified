@@ -4,10 +4,10 @@
  "schema_minor": 0,
  "generator": "presets/tools/gen_simple_config.py",
  "sources": {
-  "drive_presets_json_sha256": "563e3987fa138e2b1f81ec25ed6f05fdea8fe2781d3e45ac3c3cdb4f0c117c1a",
+  "drive_presets_json_sha256": "94647287ec8979bda6fa254065eac2095c17e1940727f5032e91e302715fe750",
   "drive_presets_nrf52811_json_sha256": "f66ffa3638617cfb461013063557512eea951568acb73eb1e0a21ae9933ce49b",
   "panels_yaml_sha256": "22d94c6d8497f60d511fddb6a459ba8a68001e8e24d4d9ae847d3c856f5bde62",
-  "structs_h_sha256": "069288a863b41242199c37301f00480ccff218900f4f67c35b0f47dad33e3c4d"
+  "structs_h_sha256": "a3dfdaa974dbfa5f04cba95b37e1f991752e3cb50149f19f3c025e53c77468da"
  },
  "targets": {
   "esp32": {

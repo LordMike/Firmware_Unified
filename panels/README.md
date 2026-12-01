@@ -12,6 +12,7 @@ panels/
   panels.yaml               hand-authored, ON-GLASS-VERIFIED entries (6 BWRY panels). Frozen.
   glass_reports.yaml        on-glass sightings of GENERATED entries -> per-mode verified: glass
   panel_ids.json            legacy panel_ic_type id -> bb_epaper enum, scheme, preset ids
+  bbep_capture_4edfa7f.json.gz  recorded 2.x bb_epaper streams per enum (the reference; data only)
   nrf52811/                 THE SOURCE of the nRF52811 presets (Firmware_NRF): presets.yaml +
                             provenance.json; see nrf52811/README.md
   palettes/                 0xB0 sources. A panels.yaml mode names one with `palette:`
@@ -36,7 +37,7 @@ panels/
     gen_nrf52811.py         nrf52811/presets.yaml -> generated/drive_presets_nrf52811.json
     build_panel_ids.py      rebuilds panel_ids.json from the sibling repos (git show only)
   generated/
-    bbep_streams.json       normalised bb_epaper streams per enum, + drift vs the vendored copy
+    bbep_streams.json       normalised bb_epaper streams per enum
     drive_presets.json      THE HOST ARTEFACT (schema below); attached to every firmware release
     drive_presets_nrf52811.json  the nRF52811 presets (Firmware_NRF), from nrf52811/presets.yaml
     coverage.md             per-id status table
@@ -73,21 +74,19 @@ presets; `legacy/migrate_drive_config.py` is superseded by the host migrate func
 
 ## How the data is made
 
-`python3 panels/tools/gen_all.py` (needs a C/C++ compiler and the bb_epaper clone, default
-`../bb_epaper` next to this repo or `OD_BBEP_UPSTREAM`; read with `git archive`, never checked out):
+`python3 panels/tools/gen_all.py` (needs a C compiler):
 
-1. **capture** -- bb_epaper at `4edfa7f` (the revision `Firmware` origin/main pins; the vendored
-   `third_party/` copy `5dccfbb` is captured too and per-panel drift is listed in
-   `generated/coverage.md`) is compiled for the host against a recording SPI/GPIO/delay backend
-   (`tests/panels/harness/bbep_rec_io.inl`). `tests/panels/harness/bbep_capture.cpp` runs, per
-   panel enum, the call sequence `Firmware` `src/display_service.cpp` performs, including its
-   overlays (EP397/EP426 RAM alignment, the EP426 partial LUT, split-panel CS handling): full
-   refresh, fast refresh (if bb_epaper has a fast init), full-frame partial refresh (if it has a
-   partial init and the panel is mono), sleep.
+1. **capture** -- `bbep_capture_4edfa7f.json.gz`, recorded data. bb_epaper at `4edfa7f` (the
+   revision Firmware 2.x pinned) was compiled for the host against a recording SPI/GPIO/delay
+   backend and run, per panel enum, through the call sequence `Firmware`
+   `src/display_service.cpp` performs, including its overlays (EP397/EP426 RAM alignment, the
+   EP426 partial LUT, split-panel CS handling): full refresh, fast refresh (if bb_epaper has a
+   fast init), full-frame partial refresh (if it has a partial init and the panel is mono),
+   sleep. The library and that harness are no longer in this repo; the record is the reference.
 2. **derive** -- once per target class (below). Each flow is normalised and turned
    mechanically into od_epd steps. Register payloads move into a 0xAF slot streamed with
    `LUT_SLICE` until the sequence fits the class's packing target / step cap. Partial modes:
-   `bbep_capture rects` records the 2.x partial flow for three sub-rectangles; the bytes that
+   the capture holds the 2.x partial flow for three sub-rectangles; the bytes that
    follow the rectangle are inferred as WINDOW geometry and the whole-plane white writes
    (`bbepFill`) become FILL, on classes that have WINDOW/FILL. Anything the sequence language
    cannot express blocks the mode with the missing primitive named -- nothing is approximated.
@@ -100,7 +99,7 @@ presets; `legacy/migrate_drive_config.py` is superseded by the host migrate func
    `generated/coverage.md`. `gen_all.py --check` exits 1 if any committed output is stale.
 
 `tests/panels/test_panels.py` (host gate step "panel data") re-runs step 3 against the committed
-streams, so it needs no bb_epaper checkout; `OD_PANELS_STALE=1` adds the `--check` run.
+streams and the `--check` run.
 
 The six `panels.yaml` entries are NOT re-derived: their packets are encoded from `panels.yaml`
 exactly as the website ships them today (asserted byte-for-byte by the tests).

@@ -169,7 +169,6 @@ vendored.
 | `shared/core/od_color.c` | — | shared direct-stream color geometry |
 | `main.c`, `app.c`, `app_bm.c` | 269 | SDK entry + bare-metal loop |
 | `shared/core/od_zlib_inflate.c` | — | canonical bit-serial streaming inflate |
-| `third_party/bb_epaper/` | — | vendored, with `silabs_efr32_io.inl` + `silabs_bbep_busy.inl` backends |
 | `third_party/segger_rtt/` | — | RTT log transport |
 | `third_party/qrcode/qrcode.c` | 529 | canonical QR encoder shared by all targets |
 
