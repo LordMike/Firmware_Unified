@@ -66,6 +66,7 @@ as a workflow artifact. It creates no release (a dry run).
 | `s3-n32r8-extuart` | esp32-idf | esp32s3 | `esp32-s3-N32R8-extuart` |
 | `s3-n8r8` | esp32-idf | esp32s3 | `esp32-s3-N8R8` |
 | `s3-n4r2` | esp32-idf | esp32s3 | `esp32-s3-N4R2` |
+| `s3-n8` | esp32-idf | esp32s3 | none |
 | `c3-n4` | esp32-idf | esp32c3 | `esp32-c3-N4` |
 | `c3-n16` | esp32-idf | esp32c3 | `esp32-c3-N16` |
 | `c6-n4` | esp32-idf | esp32c6 | `esp32-c6-N4` |

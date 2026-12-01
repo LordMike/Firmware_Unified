@@ -25,6 +25,8 @@ required for now: a version without one is released with notes that say so.
   (BUSY on D5), which timed out after every refresh on a Driver Board (#141).
 - Work-in-progress simple-config board presets for the paperlesspaper OpenPaper 7 and
   OpenPaper L (ESP32-C6, Spectra 6), from the vendor's schematics; not yet run on hardware (#132).
+- ESP32 board `s3-n8`: ESP32-S3 with 8 MB flash and no PSRAM (Heltec Wireless Paper class).
+  BLE only, like the other boards without PSRAM.
 
 ### Changed
 
