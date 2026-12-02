@@ -17,6 +17,7 @@
 #include "od_dispatch_ops.h"   /* the experimental opcode values the silabs fixture routes */
 #include "od_log.h"
 #include "od_pipe.h"
+#include "od_config.h"
 #include "od_config_read.h"
 #include "od_reply.h"
 #include "od_sec2.h"
@@ -675,8 +676,12 @@ static void test_handler_results_map(void)
      * movement, so the two halves have to agree. */
     setup(false, false);
     g_handler_result = OD_CMD_UNKNOWN;
+    g_handler_replies = 0u;          /* an UNKNOWN hook answers nothing; the dispatcher does */
     g_now_ms = UINT32_MAX - 2u;
     CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_UNKNOWN_OPCODE);
+    (void)od_txq_process();
+    CHECK(g_sent_n == 1u && g_sent[0].len == 2u);
+    CHECK(g_sent[0].data[0] == RESP_NACK && g_sent[0].data[1] == 0x77u);
 #if OD_CAP_LOG
     CHECK(log_count_exact(OD_LOG_WARN, "Unknown command 0x0077") == 1u);
     CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_UNKNOWN_OPCODE);
@@ -702,6 +707,43 @@ static void test_handler_results_map(void)
     setup(false, false);
     g_handler_result = OD_CMD_AUTH_REJECTED;
     CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_AUTH_REQUIRED);
+}
+
+/* The config in force (od_ident_app.h); CONFIG_READ_ONLY in its 0x02 locks config writes. */
+static struct od_config g_live_cfg;
+const struct od_config *od_ident_app_config(void) { return &g_live_cfg; }
+
+static void test_config_read_only(void)
+{
+    static const uint16_t cmds[3] = { CMD_CONFIG_WRITE, CMD_CONFIG_CHUNK, CMD_CONFIG_CLEAR };
+    unsigned i;
+
+    for (i = 0u; i < 3u; ++i) {
+        uint8_t frame[4] = { (uint8_t)(cmds[i] >> 8), (uint8_t)(cmds[i] & 0xFFu), 1u, 2u };
+
+        CASE("CONFIG_READ_ONLY in force: config writes are refused 0x02 before any handler");
+        setup(false, false);
+        g_live_cfg.loaded = true;
+        g_live_cfg.manufacturer_data.firmware_flags = OD_FW_FLAG_CONFIG_READ_ONLY;
+        CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_HANDLER_NACK);
+        CHECK(g_handler_calls == 0u);
+        (void)od_txq_process();
+        if (cmds[i] == CMD_CONFIG_CLEAR) {
+            CHECK(g_sent_n == 1u && g_sent[0].len == 2u);
+        } else {
+            CHECK(g_sent_n == 1u && g_sent[0].len == 4u);
+            CHECK(g_sent[0].len == 4u && g_sent[0].data[2] == OD_ERR_CONFIG_READ_ONLY &&
+                  g_sent[0].data[3] == 0u);
+        }
+        CHECK(g_sent[0].data[0] == RESP_NACK && g_sent[0].data[1] == frame[1]);
+
+        CASE("without the flag the same frame reaches its handler");
+        setup(false, false);
+        g_live_cfg.manufacturer_data.firmware_flags = 0u;
+        CHECK(od_dispatch_frame(&BLE, od_span_make(frame, sizeof frame)) == OD_FRAME_ACCEPTED);
+        CHECK(g_handler_calls == 1u);
+    }
+    memset(&g_live_cfg, 0, sizeof g_live_cfg);
 }
 
 /* The section 5 policy table, row by row. Each row is a decision with a named consequence, and the
@@ -776,6 +818,7 @@ int main(void)
     test_producer_conflict_defers_before_decrypt();
     test_control_opcodes();
     test_handler_results_map();
+    test_config_read_only();
     test_outcome_policy_table();
 
     printf("dispatch: %u checks, %u failures\n", g_checks, g_failures);

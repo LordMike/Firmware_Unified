@@ -2216,3 +2216,20 @@ Same procedure as the 7.5" above, `ep29yr_bwry` entry (2998 B config; the unit h
 | Configs | differ only in host-side 0xB0 palettes, encryption and name strings; every 0xAE/0xAF/0xB1 packet and pin identical. Same hardware batch (Jonas) |
 | **OD6A1908** (2.9", upgraded 0.25 -> 3.1.1 for this test, `ep29yr_bwry` written, never swept), same back-to-back test, 26-28 C | **PASS** by eye: nothing fades |
 | Verdict | panel-to-panel: 2 of 3 2.9" units hold K. The two units that fade (OD18FCAA, the 2.66" OD6FACF2) each ran a full 64-state colour16 sweep; whether stock refreshes or rest restore them is **OPEN** |
+
+## OpenDisplay standard 2.9 display rules (decisions 9-18, 27; §7.2)
+
+Host tests only; nothing below has run on a device.
+
+| Row | Result |
+|---|---|
+| END after a short frame answers `FF 72`, every colour scheme | **OPEN** |
+| Compressed START refused `FF 70` when 0x20 transmission_modes bits 0 and 1 are clear | **OPEN** |
+| esp32-idf: no auto-END; the host's END refreshes | **OPEN** |
+| Zero-length DATA aborts with `FF 71`; DATA/END with no transfer, or on a link whose transfer another START replaced, answer `FF 71`/`FF 72` | **OPEN** |
+| START with 1-3 payload bytes answers `FF 70` | **OPEN** |
+| esp32-idf scan response carries UUID16 0x2446 (`03 03 46 24`) | **OPEN** |
+| Unknown opcode answers `FF <cmd_lo>`; 0x0081 and 0x0053 stay silent | **OPEN** |
+| GRAY4 boot screen: fallback map without `GRAY4_MAP`, 0xB1 code_map with it | **OPEN** |
+| Config write with THIRD_PARTY in 0x02 refused `FF 41 00 00` | **OPEN** |
+| CONFIG_READ_ONLY: `FF 41 02 00` / `FF 42 02 00` / `FF 45`; factory reset clears it | **OPEN** |

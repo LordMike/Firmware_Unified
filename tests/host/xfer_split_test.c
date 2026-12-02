@@ -230,6 +230,7 @@ bool od_xfer_app_panel_info(od_xfer_panel_info_t *out)
     out->height = g_disp->pixel_height;
     out->partial_enabled = false;
     out->split_halves_ok = g_split_ok;
+    out->compression_ok = true;
     return true;
 }
 

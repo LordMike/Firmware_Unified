@@ -322,7 +322,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     ${OD_BOARD_DEFINES}
     ${OD_FACTORY_DEFINES}
     ${OD_SEC2_TRACE_DEFINES}
-    OD_XFER_DIRECT_AUTO_END=1
+    OD_XFER_DIRECT_AUTO_END=0
     # This target has no tag. It must be set HERE, with the commit that adds od_nfc.c to the
     # aggregate: od_core_reset() names od_nfc_reset(), so the machine is linked from that moment
     # and a capability-on build would demand an od_nfc_app implementation ESP32 has never had.

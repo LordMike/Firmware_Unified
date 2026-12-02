@@ -378,6 +378,48 @@ static void test_duplicates(void)
     CHECK(!od_cfg_has_drive_data(0u, FX_PANELS[0].scheme));
 }
 
+static void test_gray4_code_map(void)
+{
+    fx_cfg_t c;
+    struct DisplayConfig d = fx_display(0u, 400u, 300u, OD_COLOR_SCHEME_GRAY4);
+    uint8_t head[13] = { 0u, 0u, 0u, 0, 0, 0, 0, 0u, 1u, 2u, 3u, 0u, 0u };
+    uint8_t got[4];
+
+    CASE("GRAY4 map: no 0xB1 gives the fallback by panel_ic");
+    fx_cfg_begin(&c, 1u);
+    fx_cfg_legacy_head(&c, &d);
+    fx_cfg_finish(&c);
+    fx_cfg_store(&c);
+    od_cfg_gray4_code_map(0u, 0x0048u, got);
+    CHECK(got[0] == 3u && got[1] == 2u && got[2] == 1u && got[3] == 0u);
+    od_cfg_gray4_code_map(0u, 0x0028u, got);
+    CHECK(got[0] == 3u && got[1] == 2u && got[2] == 1u && got[3] == 0u);
+    od_cfg_gray4_code_map(0u, 0x0043u, got);
+    CHECK(got[0] == 3u && got[1] == 1u && got[2] == 2u && got[3] == 0u);
+
+    CASE("GRAY4 map: a 0xB1 without GRAY4_MAP keeps the fallback (its map is BWRY's)");
+    fx_cfg_begin(&c, 1u);
+    fx_cfg_legacy_head(&c, &d);
+    fx_cfg_ext(&c, OD_PKT_DISPLAY_PANEL, head, sizeof head);
+    fx_cfg_finish(&c);
+    fx_cfg_store(&c);
+    od_cfg_gray4_code_map(0u, 0x0043u, got);
+    CHECK(got[0] == 3u && got[1] == 1u && got[2] == 2u && got[3] == 0u);
+
+    CASE("GRAY4 map: with GRAY4_MAP the 0xB1 code_map is used");
+    head[1] = (uint8_t)(1u << 2);
+    head[7] = 2u; head[8] = 0u; head[9] = 3u; head[10] = 1u;
+    fx_cfg_begin(&c, 1u);
+    fx_cfg_legacy_head(&c, &d);
+    fx_cfg_ext(&c, OD_PKT_DISPLAY_PANEL, head, sizeof head);
+    fx_cfg_finish(&c);
+    fx_cfg_store(&c);
+    od_cfg_gray4_code_map(0u, 0x0048u, got);
+    CHECK(got[0] == 2u && got[1] == 0u && got[2] == 3u && got[3] == 1u);
+    od_cfg_gray4_code_map(1u, 0x0048u, got);     /* another instance: no 0xB1 */
+    CHECK(got[0] == 3u && got[1] == 2u && got[2] == 1u && got[3] == 0u);
+}
+
 static void test_two_displays(void)
 {
     fx_cfg_t c;
@@ -506,6 +548,7 @@ int main(void)
     test_truncation_and_overrun();
     test_duplicates();
     test_two_displays();
+    test_gray4_code_map();
     test_caps();
     test_index_full();
     test_cfg_read();

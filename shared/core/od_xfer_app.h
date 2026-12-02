@@ -36,6 +36,9 @@ typedef struct {
     /* The config has a display but no drive packets for it (od_display_needs_migration()).
      * Every upload start refuses with OD_ERR_NEEDS_MIGRATION before the panel is touched. */
     bool needs_migration;
+    /* 0x20 transmission_modes has bit 0 or bit 1 set (bit 1 is a deprecated alias of bit 0).
+     * Without it a compressed START is refused. */
+    bool compression_ok;
 #if OD_XFER_SPLIT_HALVES
     /* The target streams SPLIT_HALVES frames (left half, then right half, as od_color lays
      * them out); without it a split layout is refused at START. */

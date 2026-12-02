@@ -2,6 +2,7 @@
 #include "od_diag.h"
 #include "od_fmt.h"
 #include "od_color.h"
+#include "od_cfg_index.h"
 #include "opendisplay_ble.h"
 #include "opendisplay_config_parser.h"
 #include "opendisplay_constants.h"
@@ -212,12 +213,14 @@ static void set_pixel_row(uint8_t *row, int x, int bits_per_pixel)
   }
 }
 
+/* row_2bpp holds grey levels (0 black .. 3 white); level_to_code is od_cfg_gray4_code_map's. */
 static void make_gray4_plane_row(uint8_t *plane_row, const uint8_t *row_2bpp,
-                                 int plane_pitch, uint16_t width, int bit_select)
+                                 int plane_pitch, uint16_t width, int bit_select,
+                                 const uint8_t level_to_code[4])
 {
   memset(plane_row, 0x00, (size_t)plane_pitch);
   for (uint16_t x = 0; x < width; x++) {
-    uint8_t code = (uint8_t)((~(row_2bpp[x >> 2] >> (6 - ((x & 3u) << 1)))) & 0x03u);
+    uint8_t code = level_to_code[(row_2bpp[x >> 2] >> (6 - ((x & 3u) << 1))) & 0x03u];
     if (((code >> bit_select) & 0x01u) != 0u) {
       plane_row[x >> 3] |= (uint8_t)(0x80u >> (x & 7u));
     }
@@ -480,6 +483,10 @@ static bool render_screen(const struct DisplayConfig *dc, const char *const *lin
    * spot-colour panel takes a second plane even when the boot screen leaves it blank. */
   bool is3clr = od_boot_has_blank_second_plane(dc->color_scheme);
   bool is_gray4 = dc->color_scheme == OD_COLOR_SCHEME_GRAY4;
+  uint8_t gray4_codes[4] = { 3u, 1u, 2u, 0u };
+  if (is_gray4) {
+    od_cfg_gray4_code_map(dc->instance_number, dc->panel_ic_type, gray4_codes);
+  }
   int bits_per_pixel = boot_bits_per_pixel(dc->color_scheme);
   if (bits_per_pixel == 0) {
     return false;
@@ -538,7 +545,7 @@ static bool render_screen(const struct DisplayConfig *dc, const char *const *lin
 
       if (is_gray4) {
         uint8_t *plane_row = s_boot_row + pitch;
-        make_gray4_plane_row(plane_row, s_boot_row, plane_pitch, w, pass);
+        make_gray4_plane_row(plane_row, s_boot_row, plane_pitch, w, pass, gray4_codes);
         if (!od_epd_shim_write(plane_row, (uint32_t)plane_pitch)) {
           return false;
         }
@@ -1064,6 +1071,7 @@ extern "C" bool od_xfer_app_panel_info(od_xfer_panel_info_t *out)
   memset(out, 0, sizeof(*out));
   /* No drive packets: every upload start NACKs needs-migration before the panel is touched. */
   out->needs_migration = !od_epd_shim_available(d);
+  out->compression_ok = (d->transmission_modes & (OD_TRANSMISSION_MODE_STREAMING_DECOMPRESSION | OD_TRANSMISSION_MODE_ZIP)) != 0u;
   if (od_color_display_geometry(d, d->color_scheme,
                                &out->geometry) != OD_COLOR_OK && !out->needs_migration) {
     return false;

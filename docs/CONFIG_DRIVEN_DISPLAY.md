@@ -225,6 +225,12 @@ it (`od_epd_cfg_code_map()`) but **does not apply it**: frame bytes reach the pa
 sent them, so hosts send panel codes. Whether firmware should remap instead is an open decision.
 Codes in 0xB0 are panel codes already and must never be remapped.
 
+For GRAY4 (scheme 5) `code_map[level]` (level 0 black .. 3 white) is the panel code only when
+`panel_flags` bit 2 `OD_PANEL_FLAG_GRAY4_MAP` is set; otherwise the map is BWRY's and the fallback
+applies: (3,2,1,0) for panel_ic 0x0028 and 0x0048, (3,1,2,0) for every other panel. The boot
+screen draws GRAY4 through that rule (`od_cfg_gray4_code_map()`). In panels.yaml a GRAY4 panel
+declares its map as `colour: {gray4_map: [..]}`, which sets the flag.
+
 ## Primitives the language still lacks
 
 From the panel database's `blocked_on` ids, against this firmware:

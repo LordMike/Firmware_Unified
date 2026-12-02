@@ -142,6 +142,7 @@ bool od_xfer_app_panel_info(od_xfer_panel_info_t *out)
     out->width = 128u;
     out->height = 256u;
     out->partial_enabled = true;
+    out->compression_ok = true;
     return true;
 }
 

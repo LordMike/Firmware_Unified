@@ -47,6 +47,12 @@ OD_STATIC_ASSERT(IDENT_BOARD_LEN <= OD_IDENT_BOARD_MAX, "OD_IDENT_BOARD longer t
 od_cmd_result_t od_cmd_app_read_ident(const od_cmd_ctx_t *ctx, od_span_t body)
 {
     const struct od_config *cfg = od_ident_app_config();
+    /* A read-only config (firmware_flags CONFIG_READ_ONLY) takes no writes: max_config 0. */
+    const uint16_t max_config =
+        (cfg != NULL && cfg->loaded &&
+         (cfg->manufacturer_data.firmware_flags & OD_FW_FLAG_CONFIG_READ_ONLY) != 0u)
+            ? 0u
+            : (uint16_t)IDENT_MAX_CONFIG;
     uint8_t rsp[IDENT_HDR + OD_CONFIG_MAX_DISPLAYS * IDENT_REC + IDENT_TAIL + 1u + IDENT_BOARD_LEN];
     uint8_t flags = OD_IDENT_CONFIG_DRIVEN ? OD_IDENT_FLAG_CONFIG_DRIVEN : 0u;
     uint16_t n = IDENT_HDR;
@@ -84,8 +90,8 @@ od_cmd_result_t od_cmd_app_read_ident(const od_cmd_ctx_t *ctx, od_span_t body)
     rsp[4] = count;
     flags |= od_sec2_ident_flags();   /* SECURITY_V2 5.2: SEC_V2, CLAIMED, CLAIM_MODE, LEGACY_SECRETS */
     rsp[n++] = flags;
-    rsp[n++] = (uint8_t)(IDENT_MAX_CONFIG & 0xFFu);
-    rsp[n++] = (uint8_t)(IDENT_MAX_CONFIG >> 8);
+    rsp[n++] = (uint8_t)(max_config & 0xFFu);
+    rsp[n++] = (uint8_t)(max_config >> 8);
     rsp[n++] = (uint8_t)(OD_EPD_MAX_SEQ_STEPS & 0xFFu);
     rsp[n++] = (uint8_t)(OD_EPD_MAX_SEQ_STEPS >> 8);
     rsp[n++] = (uint8_t)IDENT_ESCAPES;

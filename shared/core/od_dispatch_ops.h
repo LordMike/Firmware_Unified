@@ -16,8 +16,8 @@
 /* Image-store and action opcodes: canonical at protocol 2.4 (CMD_FLASH_* / CMD_ACTION_* in
  * shared/protocol/opendisplay_protocol.h). The CMD_FLASH_* rows need an image store and the
  * CMD_ACTION_* rows the action runner; a target without OD_CAP_IMGSTORE / OD_CAP_ACTION leaves
- * them unrouted, which is SILENCE rather than a NACK (od_dispatch's OD_FRAME_UNKNOWN_OPCODE logs
- * and emits nothing). */
+ * them unrouted (od_dispatch's OD_FRAME_UNKNOWN_OPCODE: logged, answered [FF][cmd_lo], no
+ * activity stamp). */
 #if OD_CAP_IMGSTORE
 #define OD_DISPATCH_IMGSTORE_ROWS(X)                                                 \
     X(CMD_FLASH_INFO,       od_cmd_app_flash_info,      1u)                       \

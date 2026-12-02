@@ -856,7 +856,7 @@ AD structure size = 1 (length) + 1 (type) + payload: flags 3 B, name `OD`+6 hex 
 
 | Target | ADV PDU | used | Scan response |
 |---|---|---|---|
-| esp32-idf (NimBLE) | flags + name (complete) + MSD | 31 / 31 | UUID128 OpenDisplay service (18 B) |
+| esp32-idf (NimBLE) | flags + name (complete) + MSD | 31 / 31 | UUID16 0x2446 (4 B) |
 | efr32bg22-slc | flags + MSD + name (complete) | 31 / 31 | UUID16 0x2446 (4 B) |
 | nordic-zephyr: nRF54L15, nRF54LM20A, XIAO nRF52840 (**revision 5**) | flags + MSD + name (complete) | 3 + 18 + 10 = **31 / 31** | UUID16 0x2446 (4 B) [+ UUID16 Ranging 0x185B with Channel Sounding (4 B)] = 4-8 / 31 |
 | Firmware 2.x ESP32 / nRF52840 (Bluefruit) | flags + name + MSD | 31 / 31 | none |

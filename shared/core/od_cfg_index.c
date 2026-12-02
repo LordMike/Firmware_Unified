@@ -217,3 +217,30 @@ bool od_cfg_has_drive_data(uint8_t instance, uint8_t color_scheme)
      * scheme's 2.x pixel format (0xFF = the panel's own). */
     return h[1] == 1u && (h[0] == 0xFFu || h[0] == color_scheme);
 }
+
+void od_cfg_gray4_code_map(uint8_t instance, uint16_t panel_ic, uint8_t out[4])
+{
+    static const uint8_t kFallbackV2[4] = { 3u, 2u, 1u, 0u };   /* panel_ic 0x0028, 0x0048 */
+    static const uint8_t kFallback[4] = { 3u, 1u, 2u, 0u };
+    struct DisplayPanelHead head;
+
+    memcpy(out, (panel_ic == 0x0028u || panel_ic == 0x0048u) ? kFallbackV2 : kFallback, 4u);
+    if (od_cfg_index_build() < 0) {
+        return;
+    }
+    for (int i = 0; i < (int)s_count; i++) {
+        const od_cfg_entry_t *e = &s_index[i];
+
+        if (e->type != OD_PKT_DISPLAY_PANEL || e->instance != instance) {
+            continue;
+        }
+        /* First match wins, as in od_cfg_has_drive_data. */
+        if (e->len >= sizeof head && od_cfg_read(e, 0u, (uint8_t *)&head, sizeof head) == sizeof head
+            && (head.panel_flags & OD_PANEL_FLAG_GRAY4_MAP) != 0u) {
+            for (int level = 0; level < 4; level++) {
+                out[level] = (uint8_t)(head.code_map[level] & 3u);
+            }
+        }
+        return;
+    }
+}

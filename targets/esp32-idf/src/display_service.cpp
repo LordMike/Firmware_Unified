@@ -1169,6 +1169,7 @@ extern "C" bool od_xfer_app_panel_info(od_xfer_panel_info_t *out) {
     memset(out, 0, sizeof(*out));
     out->width = d.pixel_width;
     out->height = d.pixel_height;
+    out->compression_ok = (d.transmission_modes & (OD_TRANSMISSION_MODE_STREAMING_DECOMPRESSION | OD_TRANSMISSION_MODE_ZIP)) != 0u;
     if (displayUsesNativeDriver()) {
         if (d.color_scheme == OD_COLOR_SCHEME_GRAY8) return false;
         if (nativeGeometry(d, &out->geometry) != OD_COLOR_OK) return false;

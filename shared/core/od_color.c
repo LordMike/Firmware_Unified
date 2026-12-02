@@ -204,6 +204,11 @@ od_color_status_t od_color_frame_layout(const struct DisplayConfig *d, uint8_t c
   if ((d->frame_scan & OD_FRAME_SCAN_COLUMN_MAJOR) != 0u && ((pw * out->cell_bits) & 7u) != 0u) {
     return OD_COLOR_BAD_LAYOUT;
   }
+  /* INTERLEAVE emits a row pair as whole bytes; a part width whose 2-bit row ends mid-byte has
+   * no defined padding between the two rows. */
+  if (d->row_order == OD_ROW_ORDER_INTERLEAVE && ((pw * out->cell_bits) & 7u) != 0u) {
+    return OD_COLOR_BAD_LAYOUT;
+  }
   out->part_width = (uint16_t)pw;
   out->part_stride = (uint16_t)stride;
   return OD_COLOR_OK;

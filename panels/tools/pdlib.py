@@ -167,9 +167,19 @@ def lut_body(slot: int, data: bytes, instance: int = 0) -> bytes:
     return struct.pack("<BBH", instance, slot, crc16_ccitt(data)) + data
 
 
+PANEL_FLAG_GRAY4_MAP = 0x04   # structs 2.15: code_map is the GRAY4 level -> code map
+
+
 def panel_body(*, busy_usable: bool, idle: int, timeout: int, fixed: int, code_map: list[int],
-               mode_count: int, sleep: bytes, lut_supported: bool, instance: int = 0) -> bytes:
+               mode_count: int, sleep: bytes, lut_supported: bool, instance: int = 0,
+               gray4_map: list[int] | None = None) -> bytes:
+    """gray4_map (level 0 black .. 3 white -> panel code) replaces code_map and sets
+    PANEL_FLAG_GRAY4_MAP; a GRAY4 panel needs it, since a device reads code_map as a GRAY4 map
+    only with the flag set."""
     flags = (1 if busy_usable else 0) | (2 if lut_supported else 0)
+    if gray4_map is not None:
+        flags |= PANEL_FLAG_GRAY4_MAP
+        code_map = gray4_map
     return (struct.pack("<BBBHH", instance, flags, idle, min(timeout, 0xFFFF), min(fixed, 0xFFFF))
             + bytes((list(code_map) + [0] * 4)[:4]) + bytes([mode_count, len(sleep)]) + sleep)
 
@@ -528,7 +538,8 @@ def yaml_panel_packets(entry: dict, waves: dict[str, bytes], palette: dict) -> l
     pan = panel_body(busy_usable=bool(busy.get("usable", True)), idle=int(busy["idle_level"]),
                      timeout=int(busy.get("timeout_ms", 30000)), fixed=int(busy.get("fixed_delay_ms", 0)),
                      code_map=list(colour.get("code_map") or [0, 1, 2, 3]), mode_count=len(modes),
-                     sleep=sleep, lut_supported=bool((entry.get("lut") or {}).get("supported")))
+                     sleep=sleep, lut_supported=bool((entry.get("lut") or {}).get("supported")),
+                     gray4_map=list(colour["gray4_map"]) if colour.get("gray4_map") else None)
     out = [(0, PKT_PANEL, pan)] + modes + luts
     for (mi, _, _), m in zip(modes, mode_meta):
         ents = mode_palette(entry, m, palette)

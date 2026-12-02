@@ -189,8 +189,9 @@ set(OD_SHARED_SOURCES_APP_RXQ
     "${CMAKE_CURRENT_LIST_DIR}/core/od_rxq.c"
 )
 
-# APP_BOOT needs the target's od_boot_app seam. It is kept separate so a target can consume the
-# protocol core without linking the optional boot renderer.
+# APP_BOOT needs the target's od_boot_app seam, and od_cfg_index from APP_EPD (the GRAY4 code
+# map). It is kept separate so a target can consume the protocol core without linking the optional
+# boot renderer.
 set(OD_SHARED_SOURCES_APP_BOOT
     "${CMAKE_CURRENT_LIST_DIR}/core/od_boot_screen.c"
 )

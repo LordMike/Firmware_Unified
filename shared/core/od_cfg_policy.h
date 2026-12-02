@@ -43,7 +43,9 @@ extern "C" {
 
 /* Admit, and transform in place, one complete config blob about to be stored.
  * blob[0 .. *len) is the blob, `cap` the bytes available at blob (insertion grows *len by 66).
- * Returns OD_CFG_POLICY_OK, or OD_ERR_CONFIG_WRITE_FAILED (0x00: unclean walk, no room),
+ * Returns OD_CFG_POLICY_OK, or OD_ERR_CONFIG_WRITE_FAILED (0x00: unclean walk, no room, or a
+ * 0x02 whose firmware_flags carry OD_FW_FLAG_THIRD_PARTY: that config belongs to another vendor's
+ * firmware), OD_ERR_CONFIG_READ_ONLY (0x02, od_cfg_policy_read_only()),
  * OD_ERR_CONFIG_SECRET_NEEDS_CLAIM (0x10) or OD_ERR_CONFIG_KEY_MISMATCH (0x11). On a refusal
  * the blob may be partly transformed and must not be stored.
  *   claimed:   0x27 key 0 or K_dev (else 0x11); stored at rest (enabled 1, K_v1, marker 0x02);
@@ -53,6 +55,13 @@ extern "C" {
  *              device a secret byte-identical to the stored one (the read-modify-write rule).
  *   LOCKED:    0x10 for anything carrying a secret (a LOCKED device is gated anyway). */
 uint8_t od_cfg_policy_admit(uint8_t *blob, uint32_t *len, uint32_t cap);
+
+/* The config in force (od_ident_app_config) has ManufacturerData firmware_flags
+ * OD_FW_FLAG_CONFIG_READ_ONLY set. It is a lock: od_dispatch refuses CONFIG_WRITE and
+ * CONFIG_CHUNK with [FF][cmd][OD_ERR_CONFIG_READ_ONLY][00] and CONFIG_CLEAR with [FF][45], and
+ * od_cfg_policy_admit() refuses every other store. Only the factory reset's erase (or a reflash)
+ * removes it. */
+bool od_cfg_policy_read_only(void);
 
 /* od_config_store_save() behind od_cfg_policy_admit(): the payload is moved into the workspace's
  * slot, admitted (and transformed) there, then stored. A refusal returns OD_CONFIG_STORE_IO with

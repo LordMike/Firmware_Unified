@@ -7,6 +7,7 @@
  * must not plant). */
 #include "od_boot_payload.h"
 #include "od_cfg_policy.h"
+#include "od_config.h"
 #include "od_config_store.h"
 #include "od_config_tlv.h"
 #include "od_hal_nvs.h"
@@ -18,6 +19,7 @@
 #include "od_sec2_wire.h"
 #include "session_fake.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -535,6 +537,51 @@ static void test_branches(void)
 
 /* SECURITY_V2 10.3 / 10.7: SHOW_KEY_ON_SCREEN is stored only on a claimed device, and a stored
  * toggle asks the target for a boot-screen redraw. */
+/* The config in force, as the target's parse holds it (od_ident_app.h). */
+static struct od_config g_live;
+const struct od_config *od_ident_app_config(void) { return &g_live; }
+
+/* [00][02][ManufacturerData] with firmware_flags = flags. */
+static uint32_t pkt02(uint8_t *p, uint8_t flags)
+{
+    memset(p, 0, 2u + sizeof(struct ManufacturerData));
+    p[1] = 0x02u;
+    p[2u + offsetof(struct ManufacturerData, firmware_flags)] = flags;
+    return 2u + (uint32_t)sizeof(struct ManufacturerData);
+}
+
+static void test_firmware_flags(void)
+{
+    uint8_t pk[64], b[96];
+    uint32_t n;
+
+    CASE("a 0x02 with THIRD_PARTY is refused 0x00 and nothing is stored");
+    reset_all();
+    memset(&g_live, 0, sizeof g_live);
+    boot();
+    n = frame_blob(pk, pkt02(pk, OD_FW_FLAG_THIRD_PARTY), b);
+    CHECK(save(b, n) == OD_ERR_CONFIG_WRITE_FAILED);
+    CHECK(!g_rec_present);
+
+    CASE("CONFIG_READ_ONLY in the written 0x02 is stored (it locks the next write)");
+    n = frame_blob(pk, pkt02(pk, OD_FW_FLAG_CONFIG_READ_ONLY), b);
+    CHECK(save(b, n) == OD_CFG_POLICY_OK);
+    CHECK(g_rec_present);
+    CHECK(!od_cfg_policy_read_only());
+
+    CASE("with CONFIG_READ_ONLY in force every store is refused 0x02");
+    g_live.loaded = true;
+    g_live.manufacturer_data.firmware_flags = OD_FW_FLAG_CONFIG_READ_ONLY;
+    CHECK(od_cfg_policy_read_only());
+    n = frame_blob(pk, pkt02(pk, 0u), b);
+    CHECK(save(b, n) == OD_ERR_CONFIG_READ_ONLY);
+
+    CASE("an unloaded config is never locked");
+    g_live.loaded = false;
+    CHECK(!od_cfg_policy_read_only());
+    memset(&g_live, 0, sizeof g_live);
+}
+
 static void test_show_key(void)
 {
     const uint8_t SK = OD_SECURITY_FLAG_SHOW_KEY_ON_SCREEN;
@@ -627,6 +674,7 @@ int main(void)
     test_v13_url();
     test_branches();
     test_show_key();
+    test_firmware_flags();
     printf("cfg_policy: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0u ? 0 : 1;
 }

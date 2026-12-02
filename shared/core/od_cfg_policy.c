@@ -2,12 +2,14 @@
  * See od_cfg_policy.h for the rules; this file is their only implementation. */
 #include "od_cfg_policy.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "od_claim_app.h"
 #include "od_config_store.h"
 #include "od_config_tlv.h"
 #include "od_hal_crypto.h"
+#include "od_config.h"
 #include "od_log.h"
 #include "od_sec2.h"
 #include "od_sec2_app.h"
@@ -34,6 +36,9 @@
 #define S2D_MIN       96u
 
 #define INSERT_LEN    (2u + S27_LEN)   /* [00][27][body] */
+/* 0x02 ManufacturerData: firmware_flags at byte 16. */
+#define S02_FW_FLAGS  16u
+OD_STATIC_ASSERT(offsetof(struct ManufacturerData, firmware_flags) == S02_FW_FLAGS, "0x02 layout");
 
 OD_STATIC_ASSERT(sizeof(struct SecurityConfig) == S27_LEN, "0x27 layout");
 OD_STATIC_ASSERT(sizeof(struct WifiConfig) >= S26_PW + S26_PW_LEN, "0x26 layout");
@@ -65,6 +70,7 @@ struct scan {
     bool           digest_miss;     /* a secret instance not among the stored digests */
     bool           record;          /* fill g.d (the boot scan) instead of checking against it */
     bool           scrub;           /* zero every secret field as it is found */
+    bool           third_party;     /* a 0x02 with OD_FW_FLAG_THIRD_PARTY */
 };
 
 enum scan_mode { SCAN_CHECK = 0, SCAN_RECORD, SCAN_SCRUB };
@@ -158,6 +164,11 @@ static bool scan_cb(void *ctx, uint8_t id, od_span_t body)
         sc->insert_at = off - hdr;
     }
     switch (id) {
+    case 0x02:
+        if (body.n > S02_FW_FLAGS && (b[S02_FW_FLAGS] & OD_FW_FLAG_THIRD_PARTY) != 0u) {
+            sc->third_party = true;
+        }
+        break;
     case 0x26:
         if (body.n >= S26_PW + S26_PW_LEN && any_nonzero(b + S26_PW, S26_PW_LEN)) {
             secret_instance(sc, id, b);
@@ -284,6 +295,12 @@ uint8_t od_cfg_policy_admit(uint8_t *blob, uint32_t *len, uint32_t cap)
     if (blob == NULL || len == NULL || !scan_blob(blob, *len, &sc, SCAN_CHECK)) {
         return OD_ERR_CONFIG_WRITE_FAILED;
     }
+    if (od_cfg_policy_read_only()) {
+        return OD_ERR_CONFIG_READ_ONLY;
+    }
+    if (sc.third_party) {
+        return OD_ERR_CONFIG_WRITE_FAILED;
+    }
     crc_was_ok = crc_ok(blob, *len);
 
 #if !OD_SEC2
@@ -355,6 +372,17 @@ uint8_t od_cfg_policy_admit(uint8_t *blob, uint32_t *len, uint32_t cap)
     }
     return OD_CFG_POLICY_OK;
 #endif
+}
+
+/* od_ident_app.h's seam, declared here: that header needs the build's OD_IDENT_TARGET. */
+const struct od_config *od_ident_app_config(void);
+
+bool od_cfg_policy_read_only(void)
+{
+    const struct od_config *cfg = od_ident_app_config();
+
+    return cfg != NULL && cfg->loaded &&
+           (cfg->manufacturer_data.firmware_flags & OD_FW_FLAG_CONFIG_READ_ONLY) != 0u;
 }
 
 enum od_config_store_result od_cfg_policy_save(void *workspace, uint32_t workspace_cap,

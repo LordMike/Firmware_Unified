@@ -38,6 +38,7 @@ bool od_xfer_app_panel_info(od_xfer_panel_info_t *out)
     out->width = 16u;
     out->height = 2u;
     out->partial_enabled = true;
+    out->compression_ok = true;
     return od_color_direct_geometry(OD_COLOR_SCHEME_MONO, out->width, out->height,
                                     &out->geometry) == OD_COLOR_OK;
 }

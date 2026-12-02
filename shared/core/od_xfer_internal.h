@@ -64,6 +64,7 @@ typedef enum {
     OD_XFER_START_ZERO_SIZE,
     OD_XFER_START_SIZE_MISMATCH,
     OD_XFER_START_NEEDS_MIGRATION,
+    OD_XFER_START_COMPRESSION_OFF,
 } od_xfer_start_cause_t;
 
 /* Whether a SPLIT_HALVES geometry may start: only where the target said it streams one. */
@@ -100,6 +101,7 @@ typedef enum {
     OD_XFER_TERM_FRAME_SIZE,
     OD_XFER_TERM_REORDER_FULL,
     OD_XFER_TERM_SEQUENCE_WINDOW,
+    OD_XFER_TERM_EMPTY_DATA,
 } od_xfer_terminal_cause_t;
 
 typedef struct od_xfer_terminal_snapshot od_xfer_terminal_snapshot_t;
